@@ -1,4361 +1,661 @@
-<script id="PRNG">
-  var Prng = new function() {
-    this.s = 1234;
-    this.p = 999979; //9887//983
-    this.q = 999983; //9967//991
-    this.m = this.p * this.q;
-    this.hash = function(x) {
-      var y = window.btoa(JSON.stringify(x));
-      var z = 0;
-      for (var i = 0; i < y.length; i++) {
-        z += y.charCodeAt(i) * Math.pow(128, i);
-      }
-      return z;
-    };
-    this.seed = function(x) {
-      if (x == undefined) {
-        x = new Date().getTime();
-      }
-      var y = 0;
-      var z = 0;
-      function redo() {
-        y = (Prng.hash(x) + z) % Prng.m;
-        z += 1;
-      }
-      while (y % Prng.p == 0 || y % Prng.q == 0 || y == 0 || y == 1) {
-        redo();
-      }
-      Prng.s = y;
-      console.log(["int seed", Prng.s]);
-      for (var i = 0; i < 10; i++) {
-        Prng.next();
-      }
-    };
-    this.next = function() {
-      Prng.s = (Prng.s * Prng.s) % Prng.m;
-      return Prng.s / Prng.m;
-    };
-    this.test = function(f) {
-      var F =
-        f ||
-        function() {
-          return Prng.next();
-        };
-      var t0 = new Date().getTime();
-      var chart = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      for (var i = 0; i < 10000000; i++) {
-        chart[Math.floor(F() * 10)] += 1;
-      }
-      console.log(chart);
-      console.log("finished in " + (new Date().getTime() - t0));
-      return chart;
-    };
-  }();
-  Math.random = function() {
-    return Prng.next();
-  };
-  Math.seed = function(x) {
-    return Prng.seed(x);
-  };
-</script>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procedural Shan Shui Landscape Generator</title>
+<style>
+  :root { --ink: #2f2c28; --muted: #645c50; --line: #0000001a; --card: #f7f1e5; --chip: #e9dfcc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, system-ui, sans-serif; color: var(--ink); background: #efe6d4; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 40px 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; max-width: 760px; }
+  .sub a { color: inherit; }
+  .readme { margin-bottom: 20px; }
+  .readme .fork { color: var(--muted); font-weight: 400; }
+  .vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .howto { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; max-width: 760px;
+    font-size: 13px; }
+  .howto dt { font-weight: 600; }
+  .howto dd { margin: 0; color: var(--muted); }
+  .howto b { color: var(--ink); font-weight: 600; }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip); border-radius: 4px;
+    padding: 1px 5px; color: var(--ink); }
 
-<script>
-  function parseArgs(key2f) {
-    var par = window.location.href.split("?")[1];
-    if (par == undefined) {
-      return;
-    }
-    par = par.split("&");
-    for (var i = 0; i < par.length; i++) {
-      var e = par[i].split("=");
-      try {
-        key2f[e[0]](e[1]);
-      } catch (e) {
-        console.log(e);
-      }
-    }
+  /* controls: one row of four groups, evenly spaced */
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 24px; align-items: center;
+    margin-bottom: 10px; }
+  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .glabel { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  button, select, input { font: inherit; color: var(--ink); background: var(--card); border: 1px solid #0003;
+    border-radius: 6px; padding: 5px 10px; }
+  button { cursor: pointer; }
+  button:hover { background: #fff8ea; }
+  button:disabled { opacity: .55; cursor: progress; }
+  button.primary { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  button.primary:hover:not(:disabled) { background: #4a453e; }
+  input[type=text] { width: 150px; }
+  .swatches { display: inline-flex; align-items: center; gap: 8px; }
+  .swatches + .swatches { margin-left: 28px; }
+  .sw { position: relative; display: inline-grid; cursor: pointer; }
+  .sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .sw span { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #0003; }
+  .sw input:checked + span { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
+  .sw input:focus-visible + span { outline: 2px solid #1f5fbf; outline-offset: 5px; }
+  /* Drift: an on/off switch (still a checkbox underneath, role=switch) */
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .switch input { appearance: none; -webkit-appearance: none; position: relative; width: 36px; height: 20px;
+    margin: 0; padding: 0; border-radius: 999px; border: 1px solid #0003; background: var(--chip); cursor: pointer;
+    transition: background .15s; }
+  .switch input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .15s; }
+  .switch input:checked { background: var(--ink); border-color: var(--ink); }
+  .switch input:checked::before { transform: translateX(16px); }
+  .switch input:focus-visible { outline: 2px solid #1f5fbf; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .switch input, .switch input::before { transition: none; } }
+  .drift-note { font-size: 12px; color: var(--muted); }
+  .caption { display: flex; justify-content: space-between; gap: 16px; margin-top: 6px; color: var(--muted);
+    font-size: 12px; }
+  .caption .seed { margin-left: auto; font-variant-numeric: tabular-nums; user-select: all; }
+
+  /* the footer panel */
+  .panel { position: relative; width: 100%; height: 420px; border-radius: 6px; overflow: hidden; border: 1px solid #0002;
+    background-color: #f2e8d5; background-size: 512px 512px; }
+  .panel svg { display: block; width: 100%; height: 100%; mix-blend-mode: multiply; }
+  .panel .veil { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
+    background: #f2e8d5cc; font-size: 13px; }
+  .panel .veil[hidden] { display: none; }
+
+  /* reference */
+  .hosts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 16px; }
+  /* three columns: Mountains | Island over Background | Open Water */
+  @media (min-width: 1220px) {
+    .hosts { grid-template-columns: repeat(3, 1fr); align-items: start; }
+    .host:nth-child(1) { grid-column: 1; grid-row: 1 / span 2; }
+    .host:nth-child(2) { grid-column: 2; grid-row: 1; }
+    .host:nth-child(3) { grid-column: 2; grid-row: 2; }
+    .host:nth-child(4) { grid-column: 3; grid-row: 1 / span 2; }
   }
-  SEED = "" + new Date().getTime();
-  parseArgs({
-    seed: function(x) {
-      SEED = x == "" ? SEED : x;
-    },
+  .host { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .host h3 { margin: 0 0 8px; font-size: 15px; }
+  .zone { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
+    margin: 12px 0 4px; }
+  .row { display: grid; grid-template-columns: 76px 1fr auto; gap: 10px; align-items: center; padding: 5px 0;
+    border-top: 1px solid var(--line); }
+  .thumb { width: 76px; height: 50px; display: grid; place-items: center; background: #fbf7ef; border-radius: 4px; }
+  .thumb svg { width: 72px; height: 46px; mix-blend-mode: multiply; }
+  .name { font-weight: 550; }
+  .chip { font-size: 12px; background: var(--chip); border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+    font-variant-numeric: tabular-nums; }
+  .new { color: #a3402f; font-size: 11px; font-weight: 700; margin-left: 6px; letter-spacing: .04em;
+    border: 1px solid #a3402f; border-radius: 3px; padding: 0 4px; line-height: 15px; display: inline-block;
+    vertical-align: 1px; }
+  .legend { color: var(--muted); font-size: 13px; margin: 6px 0 14px; }
+  @media (max-width: 600px) {
+    .wrap { padding: 16px; }
+    .panel { height: 300px; }
+    .bar { flex-direction: column; align-items: stretch; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="readme">
+    <h1>Procedural Shan Shui Landscape Generator</h1>
+    <p class="sub">Procedurally generated infinite <a href="https://en.wikipedia.org/wiki/Shan_shui">shan shui</a>
+      painting, a Chinese style of art dating back to the 5th-century Liu Song dynasty. The mountains are
+      generated by adding Perlin noise to cosine curves, inked with jittered brush strokes. Foliage and
+      other decorations are added by probability.</p>
+    <p class="sub">Forked from <a href="https://github.com/LingDong-/shan-shui-inf">{Shan, Shui}*</a>
+      by Lingdong Huang (MIT) to add new sprites and retune placement for a personal website footer.</p>
+  </header>
+
+  <div class="bar">
+    <div class="group" role="group" aria-labelledby="gScene">
+      <span class="glabel" id="gScene">Scene</span>
+      <button id="newBtn">New scene</button>
+      <button id="goBtn" title="Start this seed again from the beginning">Restart</button>
+    </div>
+    <div class="group" role="group" aria-labelledby="gView">
+      <span class="glabel" id="gView">View</span>
+      <button id="leftBtn" aria-label="Pan left">←</button>
+      <button id="rightBtn" aria-label="Pan right">→</button>
+      <label class="switch"><input id="drift" type="checkbox" role="switch" checked> Drift</label>
+      <span class="drift-note" id="driftNote" hidden>(reduced motion is on)</span>
+    </div>
+    <div class="group" role="group" aria-labelledby="gColors">
+      <span class="glabel" id="gColors">Colors</span>
+      <span class="swatches" role="radiogroup" aria-label="Background" id="bgSwatches"></span>
+      <span class="swatches" role="radiogroup" aria-label="Lines" id="inkSwatches"></span>
+    </div>
+    <div class="group" role="group" aria-labelledby="gDownload">
+      <span class="glabel" id="gDownload">Download</span>
+      <button id="pngBtn" class="primary">PNG</button>
+      <button id="loopBtn" class="primary" title="A strip whose ends join, for a scrolling background">Seamless loop</button>
+    </div>
+  </div>
+  <div class="panel" id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Ink landscape"></svg>
+    <div class="veil" id="veil">Painting…</div></div>
+  <div class="caption">
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+    <span class="seed">Seed <span id="seed"></span></span>
+  </div>
+
+  <h2>Sprites</h2>
+  <p class="legend"><span class="new">NEW</span> marks sprites added in this fork.</p>
+  <div class="hosts" id="hosts"></div>
+</div>
+
+<canvas id="paper" width="512" height="512" hidden></canvas>
+<!-- custom colours: grey ink -> line colour, white -> background -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="recolor" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0"/>
+    <feComponentTransfer>
+      <feFuncR type="linear" slope="1.4286" intercept="-0.4286"/>
+      <feFuncG type="linear" slope="1.4286" intercept="-0.4286"/>
+      <feFuncB type="linear" slope="1.4286" intercept="-0.4286"/>
+    </feComponentTransfer>
+    <feComponentTransfer><feFuncR id="rcR" type="linear"/><feFuncG id="rcG" type="linear"/><feFuncB id="rcB" type="linear"/></feComponentTransfer>
+  </filter>
+</svg>
+<script src="shan-shui.js"></script>
+<script>
+// ---- the rules -------------------------------------------------------------
+// [name, id, chance, note, thumbnail expression, isNew]
+const HOSTS = [
+  { title: "Mountains", how: "Placed in small groups at noise peaks by mountplanner: 2–3 mountains within 300px of the peak, and 90% of peaks get one big mountain in front. Each one also gets water ripples at its base.",
+    zones: [
+      ["Ridge and Summit", [
+        ["Bushes on the Ridge", "T2", "Noise-Gated", "Along the outline, above 20% height", "Tree.tree02(0, 0, {})"],
+        ["Bushes Up Top", "T2", "Noise-Gated", "On contours above 50% height", "Tree.tree02(0, 0, { clu: 6 })"],
+        ["Tall Pagoda", "A3", "1 per Map", "The first summit that rolls one (2%) gets it, if its mountain is 150px+ tall; 5 or 7 tiers, at most a third of the mountain's height", "Arch.arch03(0, 0, 1, { sto: 5, wid: 45 })"],
+      ]],
+      ["Slopes", [
+        ["Small Pines", "T1", "In Clusters", "Lower 30% of the slope, only where 4+ grow within 30px", "Tree.tree01(0, 0, { hei: 50, wid: 3 })"],
+        ["Leaning Pines", "T3", "Noise-Gated", "At both ends of each contour line", "Tree.tree03(0, 0, { hei: 90, ben: x => Math.pow(x * 0.05, 1) })"],
+        ["House", "A2", "1 in 2 Build Spots", "1–3 storeys (1 on mountains under 100px, 2 under 180px), near the contour ends; at most one building per side", "Arch.arch02(0, 0, 1, { wid: 55, sto: 2, rot: 0.5, sty: 1 })"],
+        ["Shrine", "A4", "1 in 6 Build Spots", "Small pagoda-roof gazebo; shares the one-per-side limit with houses", "Arch.arch04(0, 0, 1, { sto: 1 })"],
+        ["Mist", "D-S2", "30% of Mountains", "Across the lower slopes", "Mount.distMount(-150, 0, 7, { hei: 60, len: 300 }) + Deco.mist(0, -12, { len: 300, hei: 28 })", 1],
+      ]],
+      ["Foot", [
+        ["Rocks", "R1", "10% per Contour End", "", "Mount.rock(0, 0, 3, { wid: 30, hei: 28, sha: 2 })"],
+        ["Waterfall", "D-M1", "35% Roll", "Tallest of 8 spots 120px+ tall, not hidden by a nearer mountain, 50px from other features", "Deco.waterfall(0, 0, { hei: 90, wid: 18 })", 1],
+        ["Stone Steps", "D-M2", "30% Roll", "Half have a climber; same spot rules as the waterfall", "Deco.steps(0, 0, { shape: 'winding', hei: 80 })", 1],
+        ["Gate", "D-F7", "40% of Steps", "At the bottom of the steps", "Deco.gate(0, 0, { wid: 48, hei: 40 })", 1],
+        ["Cave", "D-M3", "15% Roll", "Half have a hermit; only where the outline is 75px+ tall", "Deco.cave(0, 0, { wid: 50, hei: 36 })", 1],
+      ]],
+    ] },
+  { title: "Island", how: "About one per 2100px, on open water near the bottom: in the gaps between ranges, or in front of a range as long as no mountain stands at its depth. The land is generated first, then each decor sprite is rolled once per island and placed on it.",
+    zones: [
+    ["Land", [
+      ["Hill", "I1", "Every Island", "Noise outline, 180–320px wide", "island(0, 0, 260, { r: 0, only: 'none', rocks: false, reeds: false, dry: true })", 1],
+      ["Boulders", "I2", "Rockiness 0–1", "Each island rolls a rockiness; boulders along the shore, so rocky islands become piles", "island(0, 0, 220, { r: 1, only: 'none', rocks: false, reeds: false, dry: true })", 1],
+    ]],
+    ["Decor", [
+      ["Willow", "I3", "45% per Island", "Near the top, on soil", "Deco.willow(0, 0, { hei: 110, sty: 'old' })", 1],
+      ["Plum Blossom", "I4", "40% per Island", "Near the top; 3 in 4 pink", "Deco.plum(0, 0, { pink: true, hei: 90 })", 1],
+      ["Leaning Pine", "I5", "35% per Island", "Near the top, on a boulder if there is one", "Tree.tree03(0, 0, { hei: 85, wid: 5, ben: t => Math.pow(t * 0.06, 1) })", 1],
+      ["Bamboo", "I6", "30% per Island", "On the slope, on soil", "Deco.bamboo(0, 0, { cnt: 4, hei: 95 })", 1],
+      ["Small Pines", "I7", "35% per Island", "A clump of 2–4 on the slope, on soil", "Tree.tree01(-24, 0, { hei: 50, wid: 3 }) + Tree.tree01(0, 3, { hei: 42, wid: 3 }) + Tree.tree01(24, 1, { hei: 36, wid: 3 })", 1],
+      ["Reeds", "D-W1", "50% per End", "At the waterline", "Deco.reeds(0, 0, { wid: 30 })", 1],
+    ]]] },
+  { title: "Background", how: "Drawn behind everything else, across the top of the scene.",
+    zones: [["", [
+      ["Horizon Line", "D-H1", "Always", "Continuous far shoreline, with faint glints below", "horizon(0, 300)", 1],
+      ["Distant Range", "D1", "Every 1000px", "Low grey mountains, 500–1500px long, standing on the horizon", "Mount.distMount(0, 0, 3, { hei: 70, len: 400 })"],
+      ["Moon", "D-S3", "One per ~2700px", "Full (2 in 3) or crescent; about one per footer-wide view", "Deco.moon(0, 0, { r: 22 })", 1],
+      ["Birds", "D-S1", "~0.5 per 512px", "V, loose flock or a line, 300px apart; drawn over the peaks", "Deco.birds(0, 0, { form: 'v', cnt: 7 })", 1],
+    ]]] },
+  { title: "Open Water", how: "Anywhere in front, sorted by depth so nearer things overlap farther ones.",
+    zones: [["", [
+      ["Boat with Ferryman", "B1", "~1.5 per View", "400px from anything else, never on land; smaller when farther back", "Arch.boat01(0, 0, 1, { sca: 0.8 })"],
+      ["Ducks", "D-W8", "~0.4 per 512px", "A small group, a family, or diving; never on land", "Deco.ducks(0, 0, { form: 'family', cnt: 5 })", 1],
+      ["Reeds along the Edge", "D-W1", "~1 per 512px", "70% of spots, at y 650–690 (inside the frame); none on islands", "Deco.reeds(0, 0, { cnt: 10, wid: 40 })", 1],
+      ["Lotus along the Edge", "D-W2", "45% of Spots", "", "Deco.lotus(0, 0, { cnt: 4, wid: 70 })", 1],
+      ["Water Ripples", "W1", "Under Every Mountain", "", "water(0, 0, 1, { len: 220 })"],
+      ["Open-Water Ripples", "W1", "Sparse", "Only where no mountain stands, 250px apart; never on land", "water(0, 0, 2, { len: 300, clu: 4 })"],
+    ]]] },
+];
+
+// ---- page state (the generator itself is shan-shui.js) ----------------------
+const $ = (id) => document.getElementById(id);
+const quiet = (fn) => { const l = console.log; console.log = () => {}; try { return fn(); } finally { console.log = l; } };
+const VIEW_H = 700; // the original page showed y 0..700 (800 / its 1.142 zoom)
+let x0 = 0;
+
+function boot() {
+  paper();
+  readColours();
+  applyTheme();
+  const seed = new URLSearchParams(location.search).get("seed") || String(Date.now());
+  newScene(seed);
+  thumbs();
+}
+
+// same paper texture as the original page
+function paper() {
+  const c = $("paper"), g = c.getContext("2d"), r = 512;
+  for (let i = 0; i < r / 2 + 1; i++) for (let j = 0; j < r / 2 + 1; j++) {
+    const v = 245 + Noise.noise(i * 0.1, j * 0.1) * 10 - Math.random() * 20;
+    g.fillStyle = `rgb(${v | 0},${(v * 0.95) | 0},${(v * 0.85) | 0})`;
+    g.fillRect(i, j, 1, 1); g.fillRect(r - i, j, 1, 1); g.fillRect(i, r - j, 1, 1); g.fillRect(r - i, r - j, 1, 1);
+  }
+  $("panel").style.backgroundImage = `url(${c.toDataURL()})`;
+}
+
+// ---- the panel ---------------------------------------------------------------
+function viewW() {
+  const p = $("panel");
+  return VIEW_H * (p.clientWidth / p.clientHeight);
+}
+
+let curSeed = "";
+// ?seed=…&bg=mist&ink=indigo, so a look can be bookmarked or shared
+function urlFor(seed) {
+  let q = "?seed=" + encodeURIComponent(seed);
+  if (bgPick != BGS[0]) q += "&bg=" + bgPick.key;
+  if (inkPick != INKS[0]) q += "&ink=" + inkPick.key;
+  return q;
+}
+function readColours() {
+  const q = new URLSearchParams(location.search);
+  bgPick = BGS.find((o) => o.key == q.get("bg")) || BGS[0];
+  inkPick = INKS.find((o) => o.key == q.get("ink")) || INKS[0];
+}
+function newScene(seed) {
+  curSeed = seed;
+  $("seed").textContent = seed;
+  history.replaceState(null, "", urlFor(seed));
+  quiet(() => Math.seed(seed));
+  // refill the noise table from this seed now, like a page reload, so the
+  // mountain layout follows the seed (and the thumbnails can't touch it)
+  Noise.reset();
+  Noise.noise(0);
+  MEM = { canv: "", chunks: [], xmin: 0, xmax: 0, cwid: 512, cursx: 0, lasttick: 0,
+          windx: 3000, windy: 800, planmtx: [] };
+  x0 = 0;
+  $("svg").setAttribute("aria-label", "Ink landscape, seed " + seed);
+  paint();
+}
+
+// ---- colours: 3 backgrounds x 3 line colours ------------------------------
+// "Ink" draws the original grey ink, multiplied onto the background.
+// The other line colours remap the ink by luminance: dark ink -> the line
+// colour, white mountain fills -> the background.
+// With a line colour the seal takes the line colour.
+const BGS = [
+  { name: "Rice paper", key: "paper", bg: "#f2e8d5", texture: true },
+  { name: "Mist", key: "mist", bg: "#edf0f2" },
+  { name: "White", key: "white", bg: "#ffffff" },
+];
+const INKS = [
+  { name: "Ink", key: "ink", ink: null },
+  { name: "Umber", key: "umber", ink: "#5b3a24" },
+  { name: "Indigo", key: "indigo", ink: "#1f3a5f" },
+];
+let bgPick = BGS[0], inkPick = INKS[0];
+const INK_K = 0.3; // luminance at or below this is full line colour
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+let theme = {};
+function makeTheme() {
+  return { bg: bgPick.bg, ink: inkPick.ink, texture: !!bgPick.texture,
+           recolor: !!inkPick.ink, seal: null,
+           slug: bgPick.key + "-" + inkPick.key };
+}
+// recolour a transparent canvas in place, the same mapping as #recolor
+function recolorCanvas(c) {
+  const g = c.getContext("2d"), d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+  const ink = rgbOf(theme.ink), bg = rgbOf(theme.bg);
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const L = (0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]) / 255;
+    const t = Math.min(1, Math.max(0, (L - INK_K) / (1 - INK_K)));
+    for (let j = 0; j < 3; j++) p[i + j] = ink[j] + t * (bg[j] - ink[j]);
+  }
+  g.putImageData(d, 0, 0);
+}
+// draw an exported SVG image onto canvas c in the current colours
+function drawThemed(c, img) {
+  const g = c.getContext("2d"), w = c.width, h = c.height;
+  if (theme.recolor) {
+    g.drawImage(img, 0, 0); recolorCanvas(c);
+    g.globalCompositeOperation = "destination-over";
+    if (theme.texture) { g.fillStyle = g.createPattern($("paper"), "repeat"); g.fillRect(0, 0, w, h); }
+    g.fillStyle = theme.bg; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = "source-over";
+    return;
+  }
+  g.fillStyle = theme.bg; g.fillRect(0, 0, w, h);
+  if (theme.texture) { g.fillStyle = g.createPattern($("paper"), "repeat"); g.fillRect(0, 0, w, h); }
+  g.globalCompositeOperation = "multiply";
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "source-over";
+}
+function tint(svg) {
+  if (theme.seal) svg = svg.split("rgba(190,45,40,0.88)").join(theme.seal);
+  return svg;
+}
+// native radios (arrow keys, one tab stop per group), drawn as colour dots
+function swatches(id, list, get, set) {
+  const box = $(id), group = id.replace("Swatches", "");
+  list.forEach((o, i) => {
+    const l = document.createElement("label");
+    l.className = "sw"; l.title = o.name;
+    l.innerHTML = `<input type="radio" name="${group}" value="${i}" aria-label="${o.name}"><span aria-hidden="true"></span>`;
+    const dot = l.querySelector("span");
+    dot.style.background = o.bg || o.ink || "#4a4a4a";
+    l.querySelector("input").onchange = () => { set(o); applyTheme(); };
+    box.appendChild(l);
   });
-  Math.seed(SEED);
-  console.log(Prng.seed);
-</script>
+  box.sync = () => box.querySelectorAll("input").forEach((r, i) => (r.checked = list[i] == get()));
+}
+function applyTheme() {
+  theme = makeTheme();
+  $("bgSwatches").sync(); $("inkSwatches").sync();
+  if (curSeed) history.replaceState(null, "", urlFor(curSeed));
+  if (theme.recolor) {
+    const ink = rgbOf(theme.ink), bg = rgbOf(theme.bg);
+    ["rcR", "rcG", "rcB"].forEach((id, j) => {
+      $(id).setAttribute("slope", (bg[j] - ink[j]) / 255);
+      $(id).setAttribute("intercept", ink[j] / 255);
+    });
+  }
+  $("svg").style.filter = theme.recolor ? "url(#recolor)" : "";
+  $("svg").style.mixBlendMode = theme.recolor ? "normal" : "";
+  $("panel").style.backgroundColor = theme.bg;
+  $("panel").style.backgroundImage = theme.texture ? `url(${$("paper").toDataURL()})` : "none";
+  $("veil").style.background = theme.bg + "cc";
+  if (MEM && MEM.canv) {
+    $("svg").innerHTML = tint(MEM.canv) + "<g id='seal'>" + tint(sealSVG()) + "</g>";
+    frame();
+  }
+}
 
-<script id="PerlinNoise">
-  //https://raw.githubusercontent.com/processing/p5.js/master/src/math/noise.js
-  var Noise = new function() {
-    var PERLIN_YWRAPB = 4;
-    var PERLIN_YWRAP = 1 << PERLIN_YWRAPB;
-    var PERLIN_ZWRAPB = 8;
-    var PERLIN_ZWRAP = 1 << PERLIN_ZWRAPB;
-    var PERLIN_SIZE = 4095;
-    var perlin_octaves = 4;
-    var perlin_amp_falloff = 0.5;
-    var scaled_cosine = function(i) {
-      return 0.5 * (1.0 - Math.cos(i * Math.PI));
+// ---- busy state: veil message, download buttons off, status announced
+function busy(msg) {
+  $("veil").textContent = msg;
+  $("veil").hidden = false;
+  $("pngBtn").disabled = $("loopBtn").disabled = !!msg.match(/PNG|loop/);
+}
+function done(status) {
+  $("veil").hidden = true;
+  $("pngBtn").disabled = $("loopBtn").disabled = false;
+  if (status) $("status").textContent = status;
+}
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  done(`Downloaded ${name} (${(blob.size / 1024).toFixed(0)} KB)`);
+}
+
+// ---- export: a fixed EXPORT_W x 700 strip from the left edge of the view,
+// drawn the same way as the panel (ink multiplied onto the paper)
+const EXPORT_W = 3000;
+function exportImage(type) {
+  busy("Exporting PNG…");
+  setTimeout(() => {
+    quiet(() => {
+      chunkloader(x0 - 600, x0 + EXPORT_W + 600);
+      chunkrender(x0 - 600, x0 + EXPORT_W + 600);
+    });
+    const keep = [MEM.windx, MEM.cursx];
+    MEM.windx = EXPORT_W * 1.142;
+    MEM.cursx = x0;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${EXPORT_W}" height="${VIEW_H}" viewBox="${x0} 0 ${EXPORT_W} ${VIEW_H}">` +
+      tint(MEM.canv) + tint(sealSVG()) + "</svg>";
+    [MEM.windx, MEM.cursx] = keep;
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = EXPORT_W; c.height = VIEW_H;
+      const g = c.getContext("2d");
+      drawThemed(c, img);
+      URL.revokeObjectURL(url);
+      c.toBlob((b) => download(b, `shan-shui-${curSeed}-${theme.slug}.${type}`), "image/" + type, 0.9);
     };
-    var perlin;
-    this.noise = function(x, y, z) {
-      y = y || 0;
-      z = z || 0;
-      if (perlin == null) {
-        perlin = new Array(PERLIN_SIZE + 1);
-        for (var i = 0; i < PERLIN_SIZE + 1; i++) {
-          perlin[i] = Math.random();
-        }
-      }
-      if (x < 0) {
-        x = -x;
-      }
-      if (y < 0) {
-        y = -y;
-      }
-      if (z < 0) {
-        z = -z;
-      }
-      var xi = Math.floor(x),
-        yi = Math.floor(y),
-        zi = Math.floor(z);
-      var xf = x - xi;
-      var yf = y - yi;
-      var zf = z - zi;
-      var rxf, ryf;
-      var r = 0;
-      var ampl = 0.5;
-      var n1, n2, n3;
-      for (var o = 0; o < perlin_octaves; o++) {
-        var of = xi + (yi << PERLIN_YWRAPB) + (zi << PERLIN_ZWRAPB);
-        rxf = scaled_cosine(xf);
-        ryf = scaled_cosine(yf);
-        n1 = perlin[of & PERLIN_SIZE];
-        n1 += rxf * (perlin[(of + 1) & PERLIN_SIZE] - n1);
-        n2 = perlin[(of + PERLIN_YWRAP) & PERLIN_SIZE];
-        n2 += rxf * (perlin[(of + PERLIN_YWRAP + 1) & PERLIN_SIZE] - n2);
-        n1 += ryf * (n2 - n1);
-        of += PERLIN_ZWRAP;
-        n2 = perlin[of & PERLIN_SIZE];
-        n2 += rxf * (perlin[(of + 1) & PERLIN_SIZE] - n2);
-        n3 = perlin[(of + PERLIN_YWRAP) & PERLIN_SIZE];
-        n3 += rxf * (perlin[(of + PERLIN_YWRAP + 1) & PERLIN_SIZE] - n3);
-        n2 += ryf * (n3 - n2);
-        n1 += scaled_cosine(zf) * (n2 - n1);
-        r += n1 * ampl;
-        ampl *= perlin_amp_falloff;
-        xi <<= 1;
-        xf *= 2;
-        yi <<= 1;
-        yf *= 2;
-        zi <<= 1;
-        zf *= 2;
-        if (xf >= 1.0) {
-          xi++;
-          xf--;
-        }
-        if (yf >= 1.0) {
-          yi++;
-          yf--;
-        }
-        if (zf >= 1.0) {
-          zi++;
-          zf--;
-        }
-      }
-      return r;
-    };
-    this.noiseDetail = function(lod, falloff) {
-      if (lod > 0) {
-        perlin_octaves = lod;
-      }
-      if (falloff > 0) {
-        perlin_amp_falloff = falloff;
-      }
-    };
-    this.noiseSeed = function(seed) {
-      var lcg = (function() {
-        var m = 4294967296,
-          a = 1664525,
-          c = 1013904223,
-          seed,
-          z;
-        return {
-          setSeed: function(val) {
-            z = seed = (val == null ? Math.random() * m : val) >>> 0;
-          },
-          getSeed: function() {
-            return seed;
-          },
-          rand: function() {
-            z = (a * z + c) % m;
-            return z / m;
-          },
-        };
-      })();
-      lcg.setSeed(seed);
-      perlin = new Array(PERLIN_SIZE + 1);
-      for (var i = 0; i < PERLIN_SIZE + 1; i++) {
-        perlin[i] = lcg.rand();
-      }
-    };
-  }();
-</script>
+    img.src = url;
+  }, 20);
+}
 
-<script id="PolyTools">
-  var PolyTools = new function() {
-    this.midPt = function() {
-      var plist =
-        arguments.length == 1 ? arguments[0] : Array.apply(null, arguments);
-      return plist.reduce(
-        function(acc, v) {
-          /*       if (v == undefined || acc == undefined){
-        console.log("ERRR");
-        console.log(plist)
-        return [0,0]
-      } */
-          return [v[0] / plist.length + acc[0], v[1] / plist.length + acc[1]];
-        },
-        [0, 0],
-      );
-    };
-    this.triangulate = function(plist, args) {
-      //return []
-      var args = args != undefined ? args : {};
-      var area = args.area != undefined ? args.area : 100;
-      var convex = args.convex != undefined ? args.convex : false;
-      var optimize = args.optimize != undefined ? args.optimize : true;
-      function lineExpr(pt0, pt1) {
-        var den = pt1[0] - pt0[0];
-        var m = den == 0 ? Infinity : (pt1[1] - pt0[1]) / den;
-        var k = pt0[1] - m * pt0[0];
-        return [m, k];
+// ---- loop: a strip about 6 x 700 that tiles with no seam, for a CSS
+// background that scrolls forever. It is built as a wrap-around: the strip
+// holds exactly the objects (mountains, islands, boats, birds…) anchored
+// inside [xs, xs + w), and any object sticking out past one end is drawn
+// again, shifted by w, at the other end. So the right edge runs on into the
+// left edge pixel for pixel. The strip always contains every object you can
+// see in the panel: it starts at the left-most anchor of anything visible,
+// and is at least wide enough to reach the right-most one.
+// No summit is cut off: the strip reaches from just above the tallest one
+// down to the frame's bottom edge (see loopRows), at full resolution (1 scene px = 1
+// image px, about 4x a 200px footer, so it stays sharp on Retina screens).
+// Always 6:1, because the site's CSS drifts the background by exactly 6 x
+// its height per loop.
+// No seal (it would scroll by). PNG, so Carrd accepts it.
+const LOOP_RATIO = 6, LOOP_PAD = 40; // sky kept above the top summit, so a faded top edge never reaches it
+const SKY = { distmount: 1, horizon: 1, mist: 1 }; // bands, not cut-off risks
+// x extent of a chunk, measured from its drawn polylines (cached)
+function extentOf(c) {
+  if (!c._ext) {
+    let lo = Infinity, hi = -Infinity, top = Infinity, bot = -Infinity;
+    for (const m of c.canv.matchAll(/points='([^']*)'/g)) {
+      for (const pt of m[1].split(" ")) {
+        const k = pt.indexOf(","), x = parseFloat(pt), y = parseFloat(pt.slice(k + 1));
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+        if (y < top) top = y;
+        if (y > bot) bot = y;
       }
-      function intersect(ln0, ln1) {
-        var le0 = lineExpr(...ln0);
-        var le1 = lineExpr(...ln1);
-        var den = le0[0] - le1[0];
-        if (den == 0) {
-          return false;
-        }
-        var x = (le1[1] - le0[1]) / den;
-        var y = le0[0] * x + le0[1];
-        function onSeg(p, ln) {
-          //non-inclusive
-          return (
-            Math.min(ln[0][0], ln[1][0]) <= p[0] &&
-            p[0] <= Math.max(ln[0][0], ln[1][0]) &&
-            Math.min(ln[0][1], ln[1][1]) <= p[1] &&
-            p[1] <= Math.max(ln[0][1], ln[1][1])
-          );
-        }
-        if (onSeg([x, y], ln0) && onSeg([x, y], ln1)) {
-          return [x, y];
-        }
-        return false;
-      }
-      function ptInPoly(pt, plist) {
-        var scount = 0;
-        for (var i = 0; i < plist.length; i++) {
-          var np = plist[i != plist.length - 1 ? i + 1 : 0];
-          var sect = intersect(
-            [plist[i], np],
-            [pt, [pt[0] + 999, pt[1] + 999]],
-          );
-          if (sect != false) {
-            scount++;
-          }
-        }
-        return scount % 2 == 1;
-      }
-      function lnInPoly(ln, plist) {
-        var lnc = [[0, 0], [0, 0]];
-        var ep = 0.01;
-
-        lnc[0][0] = ln[0][0] * (1 - ep) + ln[1][0] * ep;
-        lnc[0][1] = ln[0][1] * (1 - ep) + ln[1][1] * ep;
-        lnc[1][0] = ln[0][0] * ep + ln[1][0] * (1 - ep);
-        lnc[1][1] = ln[0][1] * ep + ln[1][1] * (1 - ep);
-
-        for (var i = 0; i < plist.length; i++) {
-          var pt = plist[i];
-          var np = plist[i != plist.length - 1 ? i + 1 : 0];
-          if (intersect(lnc, [pt, np]) != false) {
-            return false;
-          }
-        }
-        var mid = PolyTools.midPt(ln);
-        if (ptInPoly(mid, plist) == false) {
-          return false;
-        }
-        return true;
-      }
-
-      function sidesOf(plist) {
-        var slist = [];
-        for (var i = 0; i < plist.length; i++) {
-          var pt = plist[i];
-          var np = plist[i != plist.length - 1 ? i + 1 : 0];
-          var s = Math.sqrt(
-            Math.pow(np[0] - pt[0], 2) + Math.pow(np[1] - pt[1], 2),
-          );
-          slist.push(s);
-        }
-        return slist;
-      }
-      function areaOf(plist) {
-        var slist = sidesOf(plist);
-        var a = slist[0],
-          b = slist[1],
-          c = slist[2];
-        var s = (a + b + c) / 2;
-        return Math.sqrt(s * (s - a) * (s - b) * (s - c));
-      }
-      function sliverRatio(plist) {
-        var A = areaOf(plist);
-        var P = sidesOf(plist).reduce(function(m, n) {
-          return m + n;
-        }, 0);
-        return A / P;
-      }
-      function bestEar(plist) {
-        var cuts = [];
-        for (var i = 0; i < plist.length; i++) {
-          var pt = plist[i];
-          var lp = plist[i != 0 ? i - 1 : plist.length - 1];
-          var np = plist[i != plist.length - 1 ? i + 1 : 0];
-          var qlist = plist.slice();
-          qlist.splice(i, 1);
-          if (convex || lnInPoly([lp, np], plist)) {
-            var c = [[lp, pt, np], qlist];
-            if (!optimize) return c;
-            cuts.push(c);
-          }
-        }
-        var best = [plist, []];
-        var bestRatio = 0;
-        for (var i = 0; i < cuts.length; i++) {
-          var r = sliverRatio(cuts[i][0]);
-          if (r >= bestRatio) {
-            best = cuts[i];
-            bestRatio = r;
-          }
-        }
-        return best;
-      }
-      function shatter(plist, a) {
-        if (plist.length == 0) {
-          return [];
-        }
-        if (areaOf(plist) < a) {
-          return [plist];
-        } else {
-          var slist = sidesOf(plist);
-          var ind = slist.reduce(
-            (iMax, x, i, arr) => (x > arr[iMax] ? i : iMax),
-            0,
-          );
-          var nind = (ind + 1) % plist.length;
-          var lind = (ind + 2) % plist.length;
-          try {
-            var mid = PolyTools.midPt([plist[ind], plist[nind]]);
-          } catch (err) {
-            console.log(plist);
-            console.log(err);
-            return [];
-          }
-          return shatter([plist[ind], mid, plist[lind]], a).concat(
-            shatter([plist[lind], plist[nind], mid], a),
-          );
-        }
-      }
-      if (plist.length <= 3) {
-        return shatter(plist, area);
-      } else {
-        var cut = bestEar(plist);
-        return shatter(cut[0], area).concat(
-          PolyTools.triangulate(cut[1], args),
-        );
-      }
-    };
-  }();
-</script>
-
-<script id="Util">
-  function unNan(plist) {
-    if (typeof plist != "object" || plist == null) {
-      return plist || 0;
-    } else {
-      return plist.map(unNan);
     }
+    c._ext = lo <= hi ? [lo, hi, top, bot] : [c.x, c.x, c.y, c.y];
   }
-  //console.log(unNan([[undefined,[NaN,NaN],null],false,1]))
-
-  function distance(p0, p1) {
-    return Math.sqrt(Math.pow(p0[0] - p1[0], 2) + Math.pow(p0[1] - p1[1], 2));
+  return c._ext;
+}
+// anchors of everything you can see in the panel right now
+function visibleAnchors() {
+  const a = x0, b = x0 + viewW();
+  let lo = x0, hi = x0;
+  for (const c of MEM.chunks) {
+    if (!c.canv) continue;
+    const e = extentOf(c);
+    if (e[1] < a || e[0] > b) continue;
+    lo = Math.min(lo, c.x);
+    hi = Math.max(hi, c.x);
   }
-
-  function mapval(value, istart, istop, ostart, ostop) {
-    return (
-      ostart + (ostop - ostart) * (((value - istart) * 1.0) / (istop - istart))
-    );
+  return [Math.floor(lo), Math.ceil(hi)];
+}
+// rows to keep: from a little above the highest summit, moon or flock
+// anchored in [a, b) down to the original frame's bottom edge (VIEW_H). No
+// spare sky above, and the feet of the nearest mountains run off the bottom
+// like ground continuing past the page, so the strip is as zoomed in as it
+// can be without cutting a summit.
+function loopRows(a, b) {
+  let top = Infinity;
+  for (const c of MEM.chunks) {
+    if (!c.canv || SKY[c.tag] || c.x < a || c.x >= b) continue;
+    top = Math.min(top, extentOf(c)[2] - LOOP_PAD);
   }
-  function loopNoise(nslist) {
-    var dif = nslist[nslist.length - 1] - nslist[0];
-    var bds = [100, -100];
-    for (var i = 0; i < nslist.length; i++) {
-      nslist[i] += (dif * (nslist.length - 1 - i)) / (nslist.length - 1);
-      if (nslist[i] < bds[0]) bds[0] = nslist[i];
-      if (nslist[i] > bds[1]) bds[1] = nslist[i];
-    }
-    for (var i = 0; i < nslist.length; i++) {
-      nslist[i] = mapval(nslist[i], bds[0], bds[1], 0, 1);
-    }
+  return [Math.floor(Math.min(top, VIEW_H / 2)), VIEW_H];
+}
+// the wrapped strip as one SVG, in the planner's draw order
+function loopSvg(xs, w, top, h) {
+  let body = "";
+  for (const c of MEM.chunks) {
+    if (!c.canv || c.x < xs || c.x >= xs + w) continue;
+    const [lo, hi] = extentOf(c), canv = tint(c.canv);
+    body += canv;
+    if (hi > xs + w) body += `<g transform='translate(${-w},0)'>${canv}</g>`;
+    if (lo < xs) body += `<g transform='translate(${w},0)'>${canv}</g>`;
   }
-
-  function randChoice(arr) {
-    return arr[Math.floor(arr.length * Math.random())];
-  }
-
-  function normRand(m, M) {
-    return mapval(Math.random(), 0, 1, m, M);
-  }
-
-  function wtrand(func) {
-    var x = Math.random();
-    var y = Math.random();
-    if (y < func(x)) {
-      return x;
-    } else {
-      return wtrand(func);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${xs} ${top} ${w} ${h}">${body}</svg>`;
+  return new Promise((res) => {
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.src = url;
+  });
+}
+function exportLoop() {
+  busy("Building seamless loop (a few seconds)…");
+  setTimeout(async () => {
+    // the strip's height sets its width (6:1) and the width sets which
+    // summits are in it, so settle the two together
+    quiet(() => chunkloader(x0 - 3000, x0 + viewW() + 3000));
+    const [xs, last] = visibleAnchors();
+    let top = 0, bot = VIEW_H, w = Math.max(LOOP_RATIO * 300, last + 1 - xs);
+    for (let k = 0; k < 6; k++) {
+      quiet(() => chunkloader(xs - 1200, xs + w + 1200));
+      [top, bot] = loopRows(xs, xs + w);
+      const w2 = LOOP_RATIO * (bot - top);
+      if (w2 <= w) break; // fits; any spare height goes to the sky
+      w = w2;
     }
-  }
+    w = Math.ceil(w / LOOP_RATIO) * LOOP_RATIO; // whole pixels, exactly 6:1
+    top = bot - w / LOOP_RATIO;
+    const c = document.createElement("canvas");
+    c.width = w; c.height = w / LOOP_RATIO;
+    drawThemed(c, await loopSvg(xs, w, top, bot - top));
+    c.toBlob((b) => download(b, `shan-shui-loop-${curSeed}-${theme.slug}.png`), "image/png");
+  }, 20);
+}
 
-  function randGaussian() {
-    return (
-      wtrand(function(x) {
-        return Math.pow(Math.E, -24 * Math.pow(x - 0.5, 2));
-      }) *
-        2 -
-      1
-    );
-  }
-
-  function bezmh(P, w) {
-    w = w == undefined ? 1 : w;
-    if (P.length == 2) {
-      P = [P[0], PolyTools.midPt(P[0], P[1]), P[1]];
-    }
-    var plist = [];
-    for (var j = 0; j < P.length - 2; j++) {
-      var p0;
-      var p1;
-      var p2;
-      if (j == 0) {
-        p0 = P[j];
-      } else {
-        p0 = PolyTools.midPt(P[j], P[j + 1]);
-      }
-      p1 = P[j + 1];
-      if (j == P.length - 3) {
-        p2 = P[j + 2];
-      } else {
-        p2 = PolyTools.midPt(P[j + 1], P[j + 2]);
-      }
-      var pl = 20;
-      for (var i = 0; i < pl + (j == P.length - 3); i += 1) {
-        var t = i / pl;
-        var u = Math.pow(1 - t, 2) + 2 * t * (1 - t) * w + t * t;
-        plist.push([
-          (Math.pow(1 - t, 2) * p0[0] +
-            2 * t * (1 - t) * p1[0] * w +
-            t * t * p2[0]) /
-            u,
-          (Math.pow(1 - t, 2) * p0[1] +
-            2 * t * (1 - t) * p1[1] * w +
-            t * t * p2[1]) /
-            u,
-        ]);
-      }
-    }
-    return plist;
-  }
-
-  function poly(plist, args) {
-    var args = args != undefined ? args : {};
-    var xof = args.xof != undefined ? args.xof : 0;
-    var yof = args.yof != undefined ? args.yof : 0;
-    var fil = args.fil != undefined ? args.fil : "rgba(0,0,0,0)";
-    var str = args.str != undefined ? args.str : fil;
-    var wid = args.wid != undefined ? args.wid : 0;
-
-    var canv = "<polyline points='";
-    for (var i = 0; i < plist.length; i++) {
-      canv +=
-        " " +
-        (plist[i][0] + xof).toFixed(1) +
-        "," +
-        (plist[i][1] + yof).toFixed(1);
-    }
-    canv +=
-      "' style='fill:" +
-      fil +
-      ";stroke:" +
-      str +
-      ";stroke-width:" +
-      wid +
-      "'/>";
-    return canv;
-  }
-</script>
-
-<script>
-  console.log("************************************************");
-
-  function stroke(ptlist, args) {
-    var args = args != undefined ? args : {};
-    var xof = args.xof != undefined ? args.xof : 0;
-    var yof = args.yof != undefined ? args.yof : 0;
-    var wid = args.wid != undefined ? args.wid : 2;
-    var col = args.col != undefined ? args.col : "rgba(200,200,200,0.9)";
-    var noi = args.noi != undefined ? args.noi : 0.5;
-    var out = args.out != undefined ? args.out : 1;
-    var fun =
-      args.fun != undefined
-        ? args.fun
-        : function(x) {
-            return Math.sin(x * Math.PI);
-          };
-
-    if (ptlist.length == 0) {
-      return "";
-    }
-    vtxlist0 = [];
-    vtxlist1 = [];
-    vtxlist = [];
-    var n0 = Math.random() * 10;
-    for (var i = 1; i < ptlist.length - 1; i++) {
-      var w = wid * fun(i / ptlist.length);
-      w = w * (1 - noi) + w * noi * Noise.noise(i * 0.5, n0);
-      var a1 = Math.atan2(
-        ptlist[i][1] - ptlist[i - 1][1],
-        ptlist[i][0] - ptlist[i - 1][0],
-      );
-      var a2 = Math.atan2(
-        ptlist[i][1] - ptlist[i + 1][1],
-        ptlist[i][0] - ptlist[i + 1][0],
-      );
-      var a = (a1 + a2) / 2;
-      if (a < a2) {
-        a += Math.PI;
-      }
-      vtxlist0.push([
-        ptlist[i][0] + w * Math.cos(a),
-        ptlist[i][1] + w * Math.sin(a),
-      ]);
-      vtxlist1.push([
-        ptlist[i][0] - w * Math.cos(a),
-        ptlist[i][1] - w * Math.sin(a),
-      ]);
-    }
-
-    vtxlist = [ptlist[0]]
-      .concat(
-        vtxlist0.concat(vtxlist1.concat([ptlist[ptlist.length - 1]]).reverse()),
-      )
-      .concat([ptlist[0]]);
-
-    var canv = poly(
-      vtxlist.map(function(x) {
-        return [x[0] + xof, x[1] + yof];
-      }),
-      { fil: col, str: col, wid: out },
-    );
-    return canv;
-  }
-
-  function blob(x, y, args) {
-    var args = args != undefined ? args : {};
-    var len = args.len != undefined ? args.len : 20;
-    var wid = args.wid != undefined ? args.wid : 5;
-    var ang = args.ang != undefined ? args.ang : 0;
-    var col = args.col != undefined ? args.col : "rgba(200,200,200,0.9)";
-    var noi = args.noi != undefined ? args.noi : 0.5;
-    var ret = args.ret != undefined ? args.ret : 0;
-    var fun =
-      args.fun != undefined
-        ? args.fun
-        : function(x) {
-            return x <= 1
-              ? Math.pow(Math.sin(x * Math.PI), 0.5)
-              : -Math.pow(Math.sin((x + 1) * Math.PI), 0.5);
-          };
-
-    var reso = 20.0;
-    var lalist = [];
-    for (var i = 0; i < reso + 1; i++) {
-      var p = (i / reso) * 2;
-      var xo = len / 2 - Math.abs(p - 1) * len;
-      var yo = (fun(p) * wid) / 2;
-      var a = Math.atan2(yo, xo);
-      var l = Math.sqrt(xo * xo + yo * yo);
-      lalist.push([l, a]);
-    }
-    var nslist = [];
-    var n0 = Math.random() * 10;
-    for (var i = 0; i < reso + 1; i++) {
-      nslist.push(Noise.noise(i * 0.05, n0));
-    }
-
-    loopNoise(nslist);
-    var plist = [];
-    for (var i = 0; i < lalist.length; i++) {
-      var ns = nslist[i] * noi + (1 - noi);
-      var nx = x + Math.cos(lalist[i][1] + ang) * lalist[i][0] * ns;
-      var ny = y + Math.sin(lalist[i][1] + ang) * lalist[i][0] * ns;
-      plist.push([nx, ny]);
-    }
-
-    if (ret == 0) {
-      return poly(plist, { fil: col, str: col, wid: 0 });
-    } else {
-      return plist;
-    }
-  }
-
-  function div(plist, reso) {
-    var tl = (plist.length - 1) * reso;
-    var lx = 0;
-    var ly = 0;
-    var rlist = [];
-
-    for (var i = 0; i < tl; i += 1) {
-      var lastp = plist[Math.floor(i / reso)];
-      var nextp = plist[Math.ceil(i / reso)];
-      var p = (i % reso) / reso;
-      var nx = lastp[0] * (1 - p) + nextp[0] * p;
-      var ny = lastp[1] * (1 - p) + nextp[1] * p;
-
-      var ang = Math.atan2(ny - ly, nx - lx);
-
-      rlist.push([nx, ny]);
-      lx = nx;
-      ly = ny;
-    }
-
-    if (plist.length > 0) {
-      rlist.push(plist[plist.length - 1]);
-    }
-    return rlist;
-  }
-
-  var texture = function(ptlist, args) {
-    var args = args != undefined ? args : {};
-    var xof = args.xof != undefined ? args.xof : 0;
-    var yof = args.yof != undefined ? args.yof : 0;
-    var tex = args.tex != undefined ? args.tex : 400;
-    var wid = args.wid != undefined ? args.wid : 1.5;
-    var len = args.len != undefined ? args.len : 0.2;
-    var sha = args.sha != undefined ? args.sha : 0;
-    var ret = args.ret != undefined ? args.ret : 0;
-    var noi =
-      args.noi != undefined
-        ? args.noi
-        : function(x) {
-            return 30 / x;
-          };
-    var col =
-      args.col != undefined
-        ? args.col
-        : function(x) {
-            return "rgba(100,100,100," + (Math.random() * 0.3).toFixed(3) + ")";
-          };
-    var dis =
-      args.dis != undefined
-        ? args.dis
-        : function() {
-            if (Math.random() > 0.5) {
-              return (1 / 3) * Math.random();
-            } else {
-              return (1 * 2) / 3 + (1 / 3) * Math.random();
-            }
-          };
-    var reso = [ptlist.length, ptlist[0].length];
-    var texlist = [];
-    for (var i = 0; i < tex; i++) {
-      var mid = (dis() * reso[1]) | 0;
-      //mid = (reso[1]/3+reso[1]/3*Math.random())|0
-
-      var hlen = Math.floor(Math.random() * (reso[1] * len));
-
-      var start = mid - hlen;
-      var end = mid + hlen;
-      start = Math.min(Math.max(start, 0), reso[1]);
-      end = Math.min(Math.max(end, 0), reso[1]);
-
-      var layer = (i / tex) * (reso[0] - 1);
-
-      texlist.push([]);
-      for (var j = start; j < end; j++) {
-        var p = layer - Math.floor(layer);
-
-        var x =
-          ptlist[Math.floor(layer)][j][0] * p +
-          ptlist[Math.ceil(layer)][j][0] * (1 - p);
-
-        var y =
-          ptlist[Math.floor(layer)][j][1] * p +
-          ptlist[Math.ceil(layer)][j][1] * (1 - p);
-
-        var ns = [
-          noi(layer + 1) * (Noise.noise(x, j * 0.5) - 0.5),
-          noi(layer + 1) * (Noise.noise(y, j * 0.5) - 0.5),
-        ];
-
-        texlist[texlist.length - 1].push([x + ns[0], y + ns[1]]);
-      }
-    }
-    var canv = "";
-    //SHADE
-    if (sha) {
-      for (var j = 0; j < texlist.length; j += 1 + (sha != 0)) {
-        canv += stroke(
-          texlist[j].map(function(x) {
-            return [x[0] + xof, x[1] + yof];
-          }),
-          { col: "rgba(100,100,100,0.1)", wid: sha },
-        );
-      }
-    }
-    //TEXTURE
-    for (var j = 0 + sha; j < texlist.length; j += 1 + sha) {
-      canv += stroke(
-        texlist[j].map(function(x) {
-          return [x[0] + xof, x[1] + yof];
-        }),
-        { col: col(j / texlist.length), wid: wid },
-      );
-    }
-    return ret ? texlist : canv;
+// generate a margin of chunks around the view so panning stays cheap.
+// ahead > 0 paints that many extra view-widths to the right (for drift),
+// and silent skips the veil so drift doesn't flash "Painting…".
+let painted = [0, 0];
+function paint(ahead = 0, silent = false) {
+  const W = viewW();
+  if (!silent) busy("Painting…");
+  const run = () => {
+    const t = performance.now();
+    const x1 = x0 + W * (1.5 + ahead);
+    quiet(() => {
+      chunkloader(x0 - W * 0.5, x1);
+      chunkrender(x0 - W * 0.5, x1);
+    });
+    painted = [x0 - W * 0.5, x1];
+    MEM.windx = W * 1.142; // so the seal lands in this panel's corner
+    MEM.cursx = x0;
+    $("svg").innerHTML = tint(MEM.canv) + "<g id='seal'>" + tint(sealSVG()) + "</g>";
+    frame();
+    const stats = `${(MEM.canv.length / 1e6).toFixed(1)} MB SVG\u2003${Math.round(performance.now() - t)} ms`;
+    if (silent) return;
+    done(stats);
   };
-
-  var Tree = new function() {
-    this.tree01 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 50;
-      var wid = args.wid != undefined ? args.wid : 3;
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,0.5)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      reso = 10;
-      var nslist = [];
-      for (var i = 0; i < reso; i++) {
-        nslist.push([Noise.noise(i * 0.5), Noise.noise(i * 0.5, 0.5)]);
-      }
-
-      var leafcol;
-      if (col.includes("rgba(")) {
-        leafcol = col
-          .replace("rgba(", "")
-          .replace(")", "")
-          .split(",");
-      } else {
-        leafcol = ["100", "100", "100", "0.5"];
-      }
-      var canv = "";
-      var line1 = [];
-      var line2 = [];
-      for (var i = 0; i < reso; i++) {
-        var nx = x;
-        var ny = y - (i * hei) / reso;
-        if (i >= reso / 4) {
-          for (var j = 0; j < (reso - i) / 5; j++) {
-            canv += blob(
-              nx + (Math.random() - 0.5) * wid * 1.2 * (reso - i),
-              ny + (Math.random() - 0.5) * wid,
-              {
-                len: Math.random() * 20 * (reso - i) * 0.2 + 10,
-                wid: Math.random() * 6 + 3,
-                ang: ((Math.random() - 0.5) * Math.PI) / 6,
-                col:
-                  "rgba(" +
-                  leafcol[0] +
-                  "," +
-                  leafcol[1] +
-                  "," +
-                  leafcol[2] +
-                  "," +
-                  (Math.random() * 0.2 + parseFloat(leafcol[3])).toFixed(1) +
-                  ")",
-              },
-            );
-          }
-        }
-        line1.push([nx + (nslist[i][0] - 0.5) * wid - wid / 2, ny]);
-        line2.push([nx + (nslist[i][1] - 0.5) * wid + wid / 2, ny]);
-      }
-      canv +=
-        poly(line1, { fil: "none", str: col, wid: 1.5 }) +
-        poly(line2, { fil: "none", str: col, wid: 1.5 });
-      return canv;
-    };
-    this.tree02 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 16;
-      var wid = args.wid != undefined ? args.wid : 8;
-      var clu = args.clu != undefined ? args.clu : 5;
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,0.5)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      var leafcol;
-      if (col.includes("rgba(")) {
-        leafcol = col
-          .replace("rgba(", "")
-          .replace(")", "")
-          .split(",");
-      } else {
-        leafcol = ["100", "100", "100", "0.5"];
-      }
-
-      var canv = "";
-      for (var i = 0; i < clu; i++) {
-        canv += blob(
-          x + randGaussian() * clu * 4,
-          y + randGaussian() * clu * 4,
-          {
-            ang: Math.PI / 2,
-            col: "rgba(100,100,100,0.8)",
-            fun: function(x) {
-              return x <= 1
-                ? Math.pow(Math.sin(x * Math.PI) * x, 0.5)
-                : -Math.pow(Math.sin((x - 2) * Math.PI * (x - 2)), 0.5);
-            },
-            wid: Math.random() * wid * 0.75 + wid * 0.5,
-            len: Math.random() * hei * 0.75 + hei * 0.5,
-            col: col,
-          },
-        );
-      }
-      return canv;
-    };
-    this.tree03 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 50;
-      var wid = args.wid != undefined ? args.wid : 5;
-      var ben =
-        args.ben != undefined
-          ? args.ben
-          : function(x) {
-              return 0;
-            };
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,0.5)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      reso = 10;
-      var nslist = [];
-      for (var i = 0; i < reso; i++) {
-        nslist.push([Noise.noise(i * 0.5), Noise.noise(i * 0.5, 0.5)]);
-      }
-
-      var leafcol;
-      if (col.includes("rgba(")) {
-        leafcol = col
-          .replace("rgba(", "")
-          .replace(")", "")
-          .split(",");
-      } else {
-        leafcol = ["100", "100", "100", "0.5"];
-      }
-      var canv = "";
-      var blobs = "";
-      var line1 = [];
-      var line2 = [];
-      for (var i = 0; i < reso; i++) {
-        var nx = x + ben(i / reso) * 100;
-        var ny = y - (i * hei) / reso;
-        if (i >= reso / 5) {
-          for (var j = 0; j < (reso - i) * 2; j++) {
-            var shape = function(x) {
-              return Math.log(50 * x + 1) / 3.95;
-            };
-            var ox = Math.random() * wid * 2 * shape((reso - i) / reso);
-            blobs += blob(
-              nx + ox * randChoice([-1, 1]),
-              ny + (Math.random() - 0.5) * wid * 2,
-              {
-                len: ox * 2,
-                wid: Math.random() * 6 + 3,
-                ang: ((Math.random() - 0.5) * Math.PI) / 6,
-                col:
-                  "rgba(" +
-                  leafcol[0] +
-                  "," +
-                  leafcol[1] +
-                  "," +
-                  leafcol[2] +
-                  "," +
-                  (Math.random() * 0.2 + parseFloat(leafcol[3])).toFixed(3) +
-                  ")",
-              },
-            );
-          }
-        }
-        line1.push([
-          nx + (((nslist[i][0] - 0.5) * wid - wid / 2) * (reso - i)) / reso,
-          ny,
-        ]);
-        line2.push([
-          nx + (((nslist[i][1] - 0.5) * wid + wid / 2) * (reso - i)) / reso,
-          ny,
-        ]);
-      }
-      var lc = line1.concat(line2.reverse());
-      canv += poly(lc, { fil: "white", str: col, wid: 1.5 });
-      canv += blobs;
-      return canv;
-    };
-
-    var branch = function(args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 300;
-      var wid = args.wid != undefined ? args.wid : 6;
-      var ang = args.ang != undefined ? args.ang : 0;
-      var det = args.det != undefined ? args.det : 10;
-      var ben = args.ben != undefined ? args.ben : Math.PI * 0.2;
-
-      var tlist;
-      var nx = 0;
-      var ny = 0;
-      tlist = [[nx, ny]];
-      var a0 = 0;
-      var g = 3;
-      for (var i = 0; i < g; i++) {
-        a0 += (ben / 2 + (Math.random() * ben) / 2) * randChoice([-1, 1]);
-        nx += (Math.cos(a0) * hei) / g;
-        ny -= (Math.sin(a0) * hei) / g;
-        tlist.push([nx, ny]);
-      }
-      var ta = Math.atan2(
-        tlist[tlist.length - 1][1],
-        tlist[tlist.length - 1][0],
-      );
-
-      for (var i = 0; i < tlist.length; i++) {
-        var a = Math.atan2(tlist[i][1], tlist[i][0]);
-        var d = Math.sqrt(
-          tlist[i][0] * tlist[i][0] + tlist[i][1] * tlist[i][1],
-        );
-        tlist[i][0] = d * Math.cos(a - ta + ang);
-        tlist[i][1] = d * Math.sin(a - ta + ang);
-      }
-
-      var trlist1 = [];
-      var trlist2 = [];
-      var span = det;
-      var tl = (tlist.length - 1) * span;
-      var lx = 0;
-      var ly = 0;
-
-      for (var i = 0; i < tl; i += 1) {
-        var lastp = tlist[Math.floor(i / span)];
-        var nextp = tlist[Math.ceil(i / span)];
-        var p = (i % span) / span;
-        var nx = lastp[0] * (1 - p) + nextp[0] * p;
-        var ny = lastp[1] * (1 - p) + nextp[1] * p;
-
-        var ang = Math.atan2(ny - ly, nx - lx);
-        var woff = ((Noise.noise(i * 0.3) - 0.5) * wid * hei) / 80;
-
-        var b = 0;
-        if (p == 0) {
-          b = Math.random() * wid;
-        }
-
-        var nw = wid * (((tl - i) / tl) * 0.5 + 0.5);
-        trlist1.push([
-          nx + Math.cos(ang + Math.PI / 2) * (nw + woff + b),
-          ny + Math.sin(ang + Math.PI / 2) * (nw + woff + b),
-        ]);
-        trlist2.push([
-          nx + Math.cos(ang - Math.PI / 2) * (nw - woff + b),
-          ny + Math.sin(ang - Math.PI / 2) * (nw - woff + b),
-        ]);
-        lx = nx;
-        ly = ny;
-      }
-
-      return [trlist1, trlist2];
-    };
-
-    var twig = function(tx, ty, dep, args) {
-      var args = args != undefined ? args : {};
-      var dir = args.dir != undefined ? args.dir : 1;
-      var sca = args.sca != undefined ? args.sca : 1;
-      var wid = args.wid != undefined ? args.wid : 1;
-      var ang = args.ang != undefined ? args.ang : 0;
-      var lea = args.lea != undefined ? args.lea : [true, 12];
-
-      var canv = "";
-      var twlist = [];
-      var tl = 10;
-      var hs = Math.random() * 0.5 + 0.5;
-      var fun1 = function(x) {
-        return Math.pow(x, 0.5);
-      };
-      var fun2 = function(x) {
-        return -1 / Math.pow(i / tl + 1, 5) + 1;
-      };
-
-      var tfun = randChoice([fun2]);
-      var a0 = ((Math.random() * Math.PI) / 6) * dir + ang;
-      for (var i = 0; i < tl; i++) {
-        var mx = dir * tfun(i / tl) * 50 * sca * hs;
-        var my = -i * 5 * sca;
-
-        var a = Math.atan2(my, mx);
-        var d = Math.pow(mx * mx + my * my, 0.5);
-
-        var nx = Math.cos(a + a0) * d;
-        var ny = Math.sin(a + a0) * d;
-
-        twlist.push([nx + tx, ny + ty]);
-        if ((i == ((tl / 3) | 0) || i == (((tl * 2) / 3) | 0)) && dep > 0) {
-          canv += twig(nx + tx, ny + ty, dep - 1, {
-            ang: ang,
-            sca: sca * 0.8,
-            wid: wid,
-            dir: dir * randChoice([-1, 1]),
-            lea: lea,
-          });
-        }
-        if (i == tl - 1 && lea[0] == true) {
-          for (var j = 0; j < 5; j++) {
-            var dj = (j - 2.5) * 5;
-            canv += blob(
-              nx + tx + Math.cos(ang) * dj * wid,
-              ny + ty + (Math.sin(ang) * dj - lea[1] / (dep + 1)) * wid,
-              {
-                wid: (6 + 3 * Math.random()) * wid,
-                len: (15 + 12 * Math.random()) * wid,
-                ang:
-                  ang / 2 + Math.PI / 2 + Math.PI * 0.2 * (Math.random() - 0.5),
-                col: "rgba(100,100,100," + (0.5 + dep * 0.2).toFixed(3) + ")",
-                fun: function(x) {
-                  return x <= 1
-                    ? Math.pow(Math.sin(x * Math.PI) * x, 0.5)
-                    : -Math.pow(Math.sin((x - 2) * Math.PI * (x - 2)), 0.5);
-                },
-              },
-            );
-          }
-        }
-      }
-      canv += stroke(twlist, {
-        wid: 1,
-        fun: function(x) {
-          return Math.cos((x * Math.PI) / 2);
-        },
-        col: "rgba(100,100,100,0.5)",
-      });
-      return canv;
-    };
-
-    var barkify = function(x, y, trlist) {
-      function bark(x, y, wid, ang) {
-        var len = 10 + 10 * Math.random();
-        var noi = 0.5;
-        var fun = function(x) {
-          return x <= 1
-            ? Math.pow(Math.sin(x * Math.PI), 0.5)
-            : -Math.pow(Math.sin((x + 1) * Math.PI), 0.5);
-        };
-        var reso = 20.0;
-        var canv = "";
-
-        var lalist = [];
-        for (var i = 0; i < reso + 1; i++) {
-          var p = (i / reso) * 2;
-          var xo = len / 2 - Math.abs(p - 1) * len;
-          var yo = (fun(p) * wid) / 2;
-          var a = Math.atan2(yo, xo);
-          var l = Math.sqrt(xo * xo + yo * yo);
-          lalist.push([l, a]);
-        }
-        var nslist = [];
-        var n0 = Math.random() * 10;
-        for (var i = 0; i < reso + 1; i++) {
-          nslist.push(Noise.noise(i * 0.05, n0));
-        }
-
-        loopNoise(nslist);
-        var brklist = [];
-        for (var i = 0; i < lalist.length; i++) {
-          var ns = nslist[i] * noi + (1 - noi);
-          var nx = x + Math.cos(lalist[i][1] + ang) * lalist[i][0] * ns;
-          var ny = y + Math.sin(lalist[i][1] + ang) * lalist[i][0] * ns;
-          brklist.push([nx, ny]);
-        }
-        var fr = Math.random();
-        canv += stroke(brklist, {
-          wid: 0.8,
-          noi: 0,
-          col: "rgba(100,100,100,0.4)",
-          out: 0,
-          fun: function(x) {
-            return Math.sin((x + fr) * Math.PI * 3);
-          },
-        });
-
-        return canv;
-      }
-      var canv = "";
-
-      for (var i = 2; i < trlist[0].length - 1; i++) {
-        var a0 = Math.atan2(
-          trlist[0][i][1] - trlist[0][i - 1][1],
-          trlist[0][i][0] - trlist[0][i - 1][0],
-        );
-        var a1 = Math.atan2(
-          trlist[1][i][1] - trlist[1][i - 1][1],
-          trlist[1][i][0] - trlist[1][i - 1][0],
-        );
-        var p = Math.random();
-        var nx = trlist[0][i][0] * (1 - p) + trlist[1][i][0] * p;
-        var ny = trlist[0][i][1] * (1 - p) + trlist[1][i][1] * p;
-        if (Math.random() < 0.2) {
-          canv += blob(nx + x, ny + y, {
-            noi: 1,
-            len: 15,
-            wid: 6 - Math.abs(p - 0.5) * 10,
-            ang: (a0 + a1) / 2,
-            col: "rgba(100,100,100,0.6)",
-          });
-        } else {
-          canv += bark(
-            nx + x,
-            ny + y,
-            5 - Math.abs(p - 0.5) * 10,
-            (a0 + a1) / 2,
-          );
-        }
-
-        if (Math.random() < 0.05) {
-          var jl = Math.random() * 2 + 2;
-          var xya = randChoice([
-            [trlist[0][i][0], trlist[0][i][1], a0],
-            [trlist[1][i][0], trlist[1][i][1], a1],
-          ]);
-          for (var j = 0; j < jl; j++) {
-            canv += blob(
-              xya[0] + x + Math.cos(xya[2]) * (j - jl / 2) * 4,
-              xya[1] + y + Math.sin(xya[2]) * (j - jl / 2) * 4,
-              {
-                wid: 4,
-                len: 4 + 6 * Math.random(),
-                ang: a0 + Math.PI / 2,
-                col: "rgba(100,100,100,0.6)",
-              },
-            );
-          }
-        }
-      }
-      var trflist = trlist[0].concat(trlist[1].slice().reverse());
-      var rglist = [[]];
-      for (var i = 0; i < trflist.length; i++) {
-        if (Math.random() < 0.5) {
-          rglist.push([]);
-        } else {
-          rglist[rglist.length - 1].push(trflist[i]);
-        }
-      }
-
-      for (var i = 0; i < rglist.length; i++) {
-        rglist[i] = div(rglist[i], 4);
-        for (var j = 0; j < rglist[i].length; j++) {
-          rglist[i][j][0] +=
-            (Noise.noise(i, j * 0.1, 1) - 0.5) * (15 + 5 * randGaussian());
-          rglist[i][j][1] +=
-            (Noise.noise(i, j * 0.1, 2) - 0.5) * (15 + 5 * randGaussian());
-        }
-        canv += stroke(
-          rglist[i].map(function(v) {
-            return [v[0] + x, v[1] + y];
-          }),
-          { wid: 1.5, col: "rgba(100,100,100,0.7)", out: 0 },
-        );
-      }
-      return canv;
-    };
-
-    this.tree04 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 300;
-      var wid = args.wid != undefined ? args.wid : 6;
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,0.5)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      var canv = "";
-      var txcanv = "";
-      var twcanv = "";
-
-      var trlist = branch({ hei: hei, wid: wid, ang: -Math.PI / 2 });
-      txcanv += barkify(x, y, trlist);
-      trlist = trlist[0].concat(trlist[1].reverse());
-
-      var trmlist = [];
-
-      for (var i = 0; i < trlist.length; i++) {
-        if (
-          (i >= trlist.length * 0.3 &&
-            i <= trlist.length * 0.7 &&
-            Math.random() < 0.1) ||
-          i == trlist.length / 2 - 1
-        ) {
-          var ba = Math.PI * 0.2 - Math.PI * 1.4 * (i > trlist.length / 2);
-          var brlist = branch({
-            hei: hei * (Math.random() + 1) * 0.3,
-            wid: wid * 0.5,
-            ang: ba,
-          });
-
-          brlist[0].splice(0, 1);
-          brlist[1].splice(0, 1);
-          var foff = function(v) {
-            return [v[0] + trlist[i][0], v[1] + trlist[i][1]];
-          };
-          txcanv += barkify(x, y, [brlist[0].map(foff), brlist[1].map(foff)]);
-
-          for (var j = 0; j < brlist[0].length; j++) {
-            if (Math.random() < 0.2 || j == brlist[0].length - 1) {
-              twcanv += twig(
-                brlist[0][j][0] + trlist[i][0] + x,
-                brlist[0][j][1] + trlist[i][1] + y,
-                1,
-                {
-                  wid: hei / 300,
-                  ang: ba > -Math.PI / 2 ? ba : ba + Math.PI,
-                  sca: (0.5 * hei) / 300,
-                  dir: ba > -Math.PI / 2 ? 1 : -1,
-                },
-              );
-            }
-          }
-          brlist = brlist[0].concat(brlist[1].reverse());
-          trmlist = trmlist.concat(
-            brlist.map(function(v) {
-              return [v[0] + trlist[i][0], v[1] + trlist[i][1]];
-            }),
-          );
-        } else {
-          trmlist.push(trlist[i]);
-        }
-      }
-      canv += poly(trmlist, { xof: x, yof: y, fil: "white", str: col, wid: 0 });
-
-      trmlist.splice(0, 1);
-      trmlist.splice(trmlist.length - 1, 1);
-      canv += stroke(
-        trmlist.map(function(v) {
-          return [v[0] + x, v[1] + y];
-        }),
-        {
-          col:
-            "rgba(100,100,100," + (0.4 + Math.random() * 0.1).toFixed(3) + ")",
-          wid: 2.5,
-          fun: function(x) {
-            return Math.sin(1);
-          },
-          noi: 0.9,
-          out: 0,
-        },
-      );
-
-      canv += txcanv;
-      canv += twcanv;
-      return canv;
-    };
-
-    this.tree05 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 300;
-      var wid = args.wid != undefined ? args.wid : 5;
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,0.5)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      var canv = "";
-      var txcanv = "";
-      var twcanv = "";
-
-      var trlist = branch({ hei: hei, wid: wid, ang: -Math.PI / 2, ben: 0 });
-      txcanv += barkify(x, y, trlist);
-      trlist = trlist[0].concat(trlist[1].reverse());
-
-      var trmlist = [];
-
-      for (var i = 0; i < trlist.length; i++) {
-        var p = Math.abs(i - trlist.length * 0.5) / (trlist.length * 0.5);
-        if (
-          (i >= trlist.length * 0.2 &&
-            i <= trlist.length * 0.8 &&
-            i % 3 == 0 &&
-            Math.random() > p) ||
-          i == trlist.length / 2 - 1
-        ) {
-          var bar = Math.random() * 0.2;
-          var ba =
-            -bar * Math.PI - (1 - bar * 2) * Math.PI * (i > trlist.length / 2);
-          var brlist = branch({
-            hei: hei * (0.3 * p - Math.random() * 0.05),
-            wid: wid * 0.5,
-            ang: ba,
-            ben: 0.5,
-          });
-
-          brlist[0].splice(0, 1);
-          brlist[1].splice(0, 1);
-          var foff = function(v) {
-            return [v[0] + trlist[i][0], v[1] + trlist[i][1]];
-          };
-          //txcanv += barkify(x,y,[brlist[0].map(foff),brlist[1].map(foff)])
-
-          for (var j = 0; j < brlist[0].length; j++) {
-            if (j % 20 == 0 || j == brlist[0].length - 1) {
-              twcanv += twig(
-                brlist[0][j][0] + trlist[i][0] + x,
-                brlist[0][j][1] + trlist[i][1] + y,
-                0,
-                {
-                  wid: hei / 300,
-                  ang: ba > -Math.PI / 2 ? ba : ba + Math.PI,
-                  sca: (0.2 * hei) / 300,
-                  dir: ba > -Math.PI / 2 ? 1 : -1,
-                  lea: [true, 5],
-                },
-              );
-            }
-          }
-          brlist = brlist[0].concat(brlist[1].reverse());
-          trmlist = trmlist.concat(
-            brlist.map(function(v) {
-              return [v[0] + trlist[i][0], v[1] + trlist[i][1]];
-            }),
-          );
-        } else {
-          trmlist.push(trlist[i]);
-        }
-      }
-
-      canv += poly(trmlist, { xof: x, yof: y, fil: "white", str: col, wid: 0 });
-
-      trmlist.splice(0, 1);
-      trmlist.splice(trmlist.length - 1, 1);
-      canv += stroke(
-        trmlist.map(function(v) {
-          return [v[0] + x, v[1] + y];
-        }),
-        {
-          col:
-            "rgba(100,100,100," + (0.4 + Math.random() * 0.1).toFixed(3) + ")",
-          wid: 2.5,
-          fun: function(x) {
-            return Math.sin(1);
-          },
-          noi: 0.9,
-          out: 0,
-        },
-      );
-
-      canv += txcanv;
-      canv += twcanv;
-      return canv;
-    };
-
-    this.tree06 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 100;
-      var wid = args.wid != undefined ? args.wid : 6;
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,0.5)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      var canv = "";
-      var txcanv = "";
-      var twcanv = "";
-
-      function fracTree(xoff, yoff, dep, args) {
-        var args = args != undefined ? args : {};
-        var hei = args.hei != undefined ? args.hei : 300;
-        var wid = args.wid != undefined ? args.wid : 5;
-        var ang = args.ang != undefined ? args.ang : 0;
-        var ben = args.ben != undefined ? args.ben : Math.PI * 0.2;
-
-        var trlist = branch({
-          hei: hei,
-          wid: wid,
-          ang: ang,
-          ben: ben,
-          det: hei / 20,
-        });
-        txcanv += barkify(xoff, yoff, trlist);
-        trlist = trlist[0].concat(trlist[1].reverse());
-
-        var trmlist = [];
-
-        for (var i = 0; i < trlist.length; i++) {
-          var p = Math.abs(i - trlist.length * 0.5) / (trlist.length * 0.5);
-          if (
-            ((Math.random() < 0.025 &&
-              i >= trlist.length * 0.2 &&
-              i <= trlist.length * 0.8) ||
-              i == ((trlist.length / 2) | 0) - 1 ||
-              i == ((trlist.length / 2) | 0) + 1) &&
-            dep > 0
-          ) {
-            var bar = 0.02 + Math.random() * 0.08;
-            var ba =
-              bar * Math.PI - bar * 2 * Math.PI * (i > trlist.length / 2);
-
-            var brlist = fracTree(
-              trlist[i][0] + xoff,
-              trlist[i][1] + yoff,
-              dep - 1,
-              {
-                hei: hei * (0.7 + Math.random() * 0.2),
-                wid: wid * 0.6,
-                ang: ang + ba,
-                ben: 0.55,
-              },
-            );
-
-            for (var j = 0; j < brlist.length; j++) {
-              if (Math.random() < 0.03) {
-                twcanv += twig(
-                  brlist[j][0] + trlist[i][0] + xoff,
-                  brlist[j][1] + trlist[i][1] + yoff,
-                  2,
-                  {
-                    ang: ba * (Math.random() * 0.5 + 0.75),
-                    sca: 0.3,
-                    dir: ba > 0 ? 1 : -1,
-                    lea: [false, 0],
-                  },
-                );
-              }
-            }
-
-            trmlist = trmlist.concat(
-              brlist.map(function(v) {
-                return [v[0] + trlist[i][0], v[1] + trlist[i][1]];
-              }),
-            );
-          } else {
-            trmlist.push(trlist[i]);
-          }
-        }
-        return trmlist;
-      }
-
-      var trmlist = fracTree(x, y, 3, {
-        hei: hei,
-        wid: wid,
-        ang: -Math.PI / 2,
-        ben: 0,
-      });
-
-      canv += poly(trmlist, { xof: x, yof: y, fil: "white", str: col, wid: 0 });
-
-      trmlist.splice(0, 1);
-      trmlist.splice(trmlist.length - 1, 1);
-      canv += stroke(
-        trmlist.map(function(v) {
-          return [v[0] + x, v[1] + y];
-        }),
-        {
-          col:
-            "rgba(100,100,100," + (0.4 + Math.random() * 0.1).toFixed(3) + ")",
-          wid: 2.5,
-          fun: function(x) {
-            return Math.sin(1);
-          },
-          noi: 0.9,
-          out: 0,
-        },
-      );
-
-      canv += txcanv;
-      canv += twcanv;
-      return canv;
-    };
-
-    this.tree07 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 60;
-      var wid = args.wid != undefined ? args.wid : 4;
-      var ben =
-        args.ben != undefined
-          ? args.ben
-          : function(x) {
-              return Math.sqrt(x) * 0.2;
-            };
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,1)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      reso = 10;
-      var nslist = [];
-      for (var i = 0; i < reso; i++) {
-        nslist.push([Noise.noise(i * 0.5), Noise.noise(i * 0.5, 0.5)]);
-      }
-      var leafcol;
-      if (col.includes("rgba(")) {
-        leafcol = col
-          .replace("rgba(", "")
-          .replace(")", "")
-          .split(",");
-      } else {
-        leafcol = ["100", "100", "100", "1"];
-      }
-      var canv = "";
-      var line1 = [];
-      var line2 = [];
-      var T = [];
-      for (var i = 0; i < reso; i++) {
-        var nx = x + ben(i / reso) * 100;
-        var ny = y - (i * hei) / reso;
-        if (i >= reso / 4) {
-          for (var j = 0; j < 1; j++) {
-            var bpl = blob(
-              nx + (Math.random() - 0.5) * wid * 1.2 * (reso - i) * 0.5,
-              ny + (Math.random() - 0.5) * wid * 0.5,
-              {
-                len: Math.random() * 50 + 20,
-                wid: Math.random() * 12 + 12,
-                ang: (-Math.random() * Math.PI) / 6,
-                col:
-                  "rgba(" +
-                  leafcol[0] +
-                  "," +
-                  leafcol[1] +
-                  "," +
-                  leafcol[2] +
-                  "," +
-                  parseFloat(leafcol[3]).toFixed(3) +
-                  ")",
-                fun: function(x) {
-                  return x <= 1
-                    ? 2.75 * x * Math.pow(1 - x, 1 / 1.8)
-                    : 2.75 * (x - 2) * Math.pow(x - 1, 1 / 1.8);
-                },
-                ret: 1,
-              },
-            );
-
-            //canv+=poly(bpl,{fil:col,wid:0})
-            T = T.concat(
-              PolyTools.triangulate(bpl, {
-                area: 50,
-                convex: true,
-                optimize: false,
-              }),
-            );
-          }
-        }
-        line1.push([nx + (nslist[i][0] - 0.5) * wid - wid / 2, ny]);
-        line2.push([nx + (nslist[i][1] - 0.5) * wid + wid / 2, ny]);
-      }
-
-      //canv += poly(line1.concat(line2.reverse()),{fil:col,wid:0})
-      T = PolyTools.triangulate(line1.concat(line2.reverse()), {
-        area: 50,
-        convex: true,
-        optimize: true,
-      }).concat(T);
-
-      for (var k = 0; k < T.length; k++) {
-        var m = PolyTools.midPt(T[k]);
-        var c = (Noise.noise(m[0] * 0.02, m[1] * 0.02) * 200 + 50) | 0;
-        var co = "rgba(" + c + "," + c + "," + c + ",0.8)";
-        canv += poly(T[k], { fil: co, str: co, wid: 0 });
-      }
-      return canv;
-    };
-
-    this.tree08 = function(x, y, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 80;
-      var wid = args.wid != undefined ? args.wid : 1;
-      var col = args.col != undefined ? args.col : "rgba(100,100,100,0.5)";
-      var noi = args.noi != undefined ? args.noi : 0.5;
-
-      var canv = "";
-      var txcanv = "";
-      var twcanv = "";
-
-      var ang = normRand(-1, 1) * Math.PI * 0.2;
-
-      var trlist = branch({
-        hei: hei,
-        wid: wid,
-        ang: -Math.PI / 2 + ang,
-        ben: Math.PI * 0.2,
-        det: hei / 20,
-      });
-      //txcanv += barkify(x,y,trlist)
-
-      trlist = trlist[0].concat(trlist[1].reverse());
-
-      function fracTree(xoff, yoff, dep, args) {
-        var args = args != undefined ? args : {};
-        var ang = args.ang != undefined ? args.ang : -Math.PI / 2;
-        var len = args.len != undefined ? args.len : 15;
-        var ben = args.ben != undefined ? args.ben : 0;
-
-        var fun =
-          dep == 0
-            ? function(x) {
-                return Math.cos(0.5 * Math.PI * x);
-              }
-            : function(x) {
-                return 1;
-              };
-        var spt = [xoff, yoff];
-        var ept = [xoff + Math.cos(ang) * len, yoff + Math.sin(ang) * len];
-
-        var trmlist = [[xoff, yoff], [xoff + len, yoff]];
-
-        var bfun = randChoice([
-          function(x) {
-            return Math.sin(x * Math.PI);
-          },
-          function(x) {
-            return -Math.sin(x * Math.PI);
-          },
-        ]);
-
-        trmlist = div(trmlist, 10);
-
-        for (var i = 0; i < trmlist.length; i++) {
-          trmlist[i][1] += bfun(i / trmlist.length) * 2;
-        }
-        for (var i = 0; i < trmlist.length; i++) {
-          var d = distance(trmlist[i], spt);
-          var a = Math.atan2(trmlist[i][1] - spt[1], trmlist[i][0] - spt[0]);
-          trmlist[i][0] = spt[0] + d * Math.cos(a + ang);
-          trmlist[i][1] = spt[1] + d * Math.sin(a + ang);
-        }
-
-        var tcanv = "";
-        tcanv += stroke(trmlist, {
-          fun: fun,
-          wid: 0.8,
-          col: "rgba(100,100,100,0.5)",
-        });
-        if (dep != 0) {
-          var nben = ben + randChoice([-1, 1]) * Math.PI * 0.001 * dep * dep;
-          if (Math.random() < 0.5) {
-            tcanv += fracTree(ept[0], ept[1], dep - 1, {
-              ang:
-                ang +
-                ben +
-                Math.PI *
-                  randChoice([normRand(-1, 0.5), normRand(0.5, 1)]) *
-                  0.2,
-              len: len * normRand(0.8, 0.9),
-              ben: nben,
-            });
-            tcanv += fracTree(ept[0], ept[1], dep - 1, {
-              ang:
-                ang +
-                ben +
-                Math.PI *
-                  randChoice([normRand(-1, -0.5), normRand(0.5, 1)]) *
-                  0.2,
-              len: len * normRand(0.8, 0.9),
-              ben: nben,
-            });
-          } else {
-            tcanv += fracTree(ept[0], ept[1], dep - 1, {
-              ang: ang + ben,
-              len: len * normRand(0.8, 0.9),
-              ben: nben,
-            });
-          }
-        }
-        return tcanv;
-      }
-
-      for (var i = 0; i < trlist.length; i++) {
-        if (Math.random() < 0.2) {
-          twcanv += fracTree(
-            x + trlist[i][0],
-            y + trlist[i][1],
-            Math.floor(4 * Math.random()),
-            { hei: 20, ang: -Math.PI / 2 - ang * Math.random() },
-          );
-        } else if (i == Math.floor(trlist.length / 2)) {
-          twcanv += fracTree(x + trlist[i][0], y + trlist[i][1], 3, {
-            hei: 25,
-            ang: -Math.PI / 2 + ang,
-          });
-        }
-      }
-
-      canv += poly(trlist, { xof: x, yof: y, fil: "white", str: col, wid: 0 });
-
-      canv += stroke(
-        trlist.map(function(v) {
-          return [v[0] + x, v[1] + y];
-        }),
-        {
-          col:
-            "rgba(100,100,100," + (0.6 + Math.random() * 0.1).toFixed(3) + ")",
-          wid: 2.5,
-          fun: function(x) {
-            return Math.sin(1);
-          },
-          noi: 0.9,
-          out: 0,
-        },
-      );
-
-      canv += txcanv;
-      canv += twcanv;
-      //console.log(canv)
-      return canv;
-    };
-  }();
-
-  var Mount = new function() {
-    var foot = function(ptlist, args) {
-      var args = args != undefined ? args : {};
-      var xof = args.xof != undefined ? args.xof : 0;
-      var yof = args.yof != undefined ? args.yof : 0;
-      var ret = args.ret != undefined ? args.ret : 0;
-
-      var ftlist = [];
-      var span = 10;
-      var ni = 0;
-      for (var i = 0; i < ptlist.length - 2; i += 1) {
-        if (i == ni) {
-          ni = Math.min(ni + randChoice([1, 2]), ptlist.length - 1);
-
-          ftlist.push([]);
-          ftlist.push([]);
-          for (var j = 0; j < Math.min(ptlist[i].length / 8, 10); j++) {
-            ftlist[ftlist.length - 2].push([
-              ptlist[i][j][0] + Noise.noise(j * 0.1, i) * 10,
-              ptlist[i][j][1],
-            ]);
-            ftlist[ftlist.length - 1].push([
-              ptlist[i][ptlist[i].length - 1 - j][0] -
-                Noise.noise(j * 0.1, i) * 10,
-              ptlist[i][ptlist[i].length - 1 - j][1],
-            ]);
-          }
-
-          ftlist[ftlist.length - 2] = ftlist[ftlist.length - 2].reverse();
-          ftlist[ftlist.length - 1] = ftlist[ftlist.length - 1].reverse();
-          for (var j = 0; j < span; j++) {
-            var p = j / span;
-            var x1 = ptlist[i][0][0] * (1 - p) + ptlist[ni][0][0] * p;
-            var y1 = ptlist[i][0][1] * (1 - p) + ptlist[ni][0][1] * p;
-
-            var x2 =
-              ptlist[i][ptlist[i].length - 1][0] * (1 - p) +
-              ptlist[ni][ptlist[i].length - 1][0] * p;
-            var y2 =
-              ptlist[i][ptlist[i].length - 1][1] * (1 - p) +
-              ptlist[ni][ptlist[i].length - 1][1] * p;
-
-            var vib = -1.7 * (p - 1) * Math.pow(p, 1 / 5);
-            y1 += vib * 5 + Noise.noise(xof * 0.05, i) * 5;
-            y2 += vib * 5 + Noise.noise(xof * 0.05, i) * 5;
-
-            ftlist[ftlist.length - 2].push([x1, y1]);
-            ftlist[ftlist.length - 1].push([x2, y2]);
-          }
-        }
-      }
-      var canv = "";
-      for (var i = 0; i < ftlist.length; i++) {
-        canv += poly(ftlist[i], {
-          xof: xof,
-          yof: yof,
-          fil: "white",
-          str: "none",
-        });
-      }
-      for (var j = 0; j < ftlist.length; j++) {
-        canv += stroke(
-          ftlist[j].map(function(x) {
-            return [x[0] + xof, x[1] + yof];
-          }),
-          {
-            col:
-              "rgba(100,100,100," +
-              (0.1 + Math.random() * 0.1).toFixed(3) +
-              ")",
-            wid: 1,
-          },
-        );
-      }
-      return ret ? ftlist : canv;
-    };
-
-    this.mountain = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 100 + Math.random() * 400;
-      var wid = args.wid != undefined ? args.wid : 400 + Math.random() * 200;
-      var tex = args.tex != undefined ? args.tex : 200;
-      var veg = args.veg != undefined ? args.veg : true;
-      var ret = args.ret != undefined ? args.ret : 0;
-      var col = args.col != undefined ? args.col : undefined;
-
-      seed = seed != undefined ? seed : 0;
-
-      var canv = "";
-
-      var ptlist = [];
-      var h = hei;
-      var w = wid;
-      var reso = [10, 50];
-
-      var hoff = 0;
-      for (var j = 0; j < reso[0]; j++) {
-        hoff += (Math.random() * yoff) / 100;
-        ptlist.push([]);
-        for (var i = 0; i < reso[1]; i++) {
-          var x = (i / reso[1] - 0.5) * Math.PI;
-          var y = Math.cos(x);
-          y *= Noise.noise(x + 10, j * 0.15, seed);
-          var p = 1 - j / reso[0];
-          ptlist[ptlist.length - 1].push([
-            (x / Math.PI) * w * p,
-            -y * h * p + hoff,
-          ]);
-        }
-      }
-
-      function vegetate(treeFunc, growthRule, proofRule) {
-        var veglist = [];
-        for (var i = 0; i < ptlist.length; i += 1) {
-          for (var j = 0; j < ptlist[i].length; j += 1) {
-            if (growthRule(i, j)) {
-              veglist.push([ptlist[i][j][0], ptlist[i][j][1]]);
-            }
-          }
-        }
-        for (var i = 0; i < veglist.length; i++) {
-          if (proofRule(veglist, i)) {
-            canv += treeFunc(veglist[i][0], veglist[i][1]);
-          }
-        }
-      }
-      //RIM
-      vegetate(
-        function(x, y) {
-          return Tree.tree02(x + xoff, y + yoff - 5, {
-            col:
-              "rgba(100,100,100," +
-              (Noise.noise(0.01 * x, 0.01 * y) * 0.5 * 0.3 + 0.5).toFixed(3) +
-              ")",
-            clu: 2,
-          });
-        },
-        function(i, j) {
-          var ns = Noise.noise(j * 0.1, seed);
-          return (
-            i == 0 && ns * ns * ns < 0.1 && Math.abs(ptlist[i][j][1]) / h > 0.2
-          );
-        },
-        function(veglist, i) {
-          return true;
-        },
-      );
-
-      //WHITE BG
-      canv += poly(ptlist[0].concat([[0, reso[0] * 4]]), {
-        xof: xoff,
-        yof: yoff,
-        fil: "white",
-        str: "none",
-      });
-      //OUTLINE
-      canv += stroke(
-        ptlist[0].map(function(x) {
-          return [x[0] + xoff, x[1] + yoff];
-        }),
-        { col: "rgba(100,100,100,0.3)", noi: 1, wid: 3 },
-      );
-
-      canv += foot(ptlist, { xof: xoff, yof: yoff });
-      canv += texture(ptlist, {
-        xof: xoff,
-        yof: yoff,
-        tex: tex,
-        sha: randChoice([0, 0, 0, 0, 5]),
-        col: col,
-      });
-
-      //TOP
-      vegetate(
-        function(x, y) {
-          return Tree.tree02(x + xoff, y + yoff, {
-            col:
-              "rgba(100,100,100," +
-              (Noise.noise(0.01 * x, 0.01 * y) * 0.5 * 0.3 + 0.5).toFixed(3) +
-              ")",
-          });
-        },
-        function(i, j) {
-          var ns = Noise.noise(i * 0.1, j * 0.1, seed + 2);
-          return ns * ns * ns < 0.1 && Math.abs(ptlist[i][j][1]) / h > 0.5;
-        },
-        function(veglist, i) {
-          return true;
-        },
-      );
-
-      if (veg) {
-        //MIDDLE
-        vegetate(
-          function(x, y) {
-            var ht = ((h + y) / h) * 70;
-            ht = ht * 0.3 + Math.random() * ht * 0.7;
-            return Tree.tree01(x + xoff, y + yoff, {
-              hei: ht,
-              wid: Math.random() * 3 + 1,
-              col:
-                "rgba(100,100,100," +
-                (Noise.noise(0.01 * x, 0.01 * y) * 0.5 * 0.3 + 0.3).toFixed(3) +
-                ")",
-            });
-          },
-          function(i, j) {
-            var ns = Noise.noise(i * 0.2, j * 0.05, seed);
-            return (
-              j % 2 &&
-              ns * ns * ns * ns < 0.012 &&
-              Math.abs(ptlist[i][j][1]) / h < 0.3
-            );
-          },
-          function(veglist, i) {
-            var counter = 0;
-            for (var j = 0; j < veglist.length; j++) {
-              if (
-                i != j &&
-                Math.pow(veglist[i][0] - veglist[j][0], 2) +
-                  Math.pow(veglist[i][1] - veglist[j][1], 2) <
-                  30 * 30
-              ) {
-                counter++;
-              }
-              if (counter > 2) {
-                return true;
-              }
-            }
-            return false;
-          },
-        );
-
-        //BOTTOM
-        vegetate(
-          function(x, y) {
-            var ht = ((h + y) / h) * 120;
-            ht = ht * 0.5 + Math.random() * ht * 0.5;
-            var bc = Math.random() * 0.1;
-            var bp = 1;
-            return Tree.tree03(x + xoff, y + yoff, {
-              hei: ht,
-              ben: function(x) {
-                return Math.pow(x * bc, bp);
-              },
-              col:
-                "rgba(100,100,100," +
-                (Noise.noise(0.01 * x, 0.01 * y) * 0.5 * 0.3 + 0.3).toFixed(3) +
-                ")",
-            });
-          },
-          function(i, j) {
-            var ns = Noise.noise(i * 0.2, j * 0.05, seed);
-            return (
-              (j == 0 || j == ptlist[i].length - 1) && ns * ns * ns * ns < 0.012
-            );
-          },
-          function(veglist, i) {
-            return true;
-          },
-        );
-      }
-
-      //BOTT ARCH
-      vegetate(
-        function(x, y) {
-          var tt = randChoice([0, 0, 1, 1, 1, 2]);
-          if (tt == 1) {
-            return Arch.arch02(x + xoff, y + yoff, seed, {
-              wid: normRand(40, 70),
-              sto: randChoice([1, 2, 2, 3]),
-              rot: Math.random(),
-              sty: randChoice([1, 2, 3]),
-            });
-          } else if (tt == 2) {
-            return Arch.arch04(x + xoff, y + yoff, seed, {
-              sto: randChoice([1, 1, 1, 2, 2]),
-            });
-          } else {
-            return "";
-          }
-        },
-        function(i, j) {
-          var ns = Noise.noise(i * 0.2, j * 0.05, seed + 10);
-          return (
-            i != 0 &&
-            (j == 1 || j == ptlist[i].length - 2) &&
-            ns * ns * ns * ns < 0.008
-          );
-        },
-        function(veglist, i) {
-          return true;
-        },
-      );
-      //TOP ARCH
-      vegetate(
-        function(x, y) {
-          return Arch.arch03(x + xoff, y + yoff, seed, {
-            sto: randChoice([5, 7]),
-            wid: 40 + Math.random() * 20,
-          });
-        },
-        function(i, j) {
-          return (
-            i == 1 &&
-            Math.abs(j - ptlist[i].length / 2) < 1 &&
-            Math.random() < 0.02
-          );
-        },
-        function(veglist, i) {
-          return true;
-        },
-      );
-
-      //TRANSM
-      vegetate(
-        function(x, y) {
-          return Arch.transmissionTower01(x + xoff, y + yoff, seed);
-        },
-        function(i, j) {
-          var ns = Noise.noise(i * 0.2, j * 0.05, seed + 20 * Math.PI);
-          return (
-            i % 2 == 0 &&
-            (j == 1 || j == ptlist[i].length - 2) &&
-            ns * ns * ns * ns < 0.002
-          );
-        },
-        function(veglist, i) {
-          return true;
-        },
-      );
-
-      //BOTT ROCK
-      vegetate(
-        function(x, y) {
-          return Mount.rock(x + xoff, y + yoff, seed, {
-            wid: 20 + Math.random() * 20,
-            hei: 20 + Math.random() * 20,
-            sha: 2,
-          });
-        },
-        function(i, j) {
-          return (j == 0 || j == ptlist[i].length - 1) && Math.random() < 0.1;
-        },
-        function(veglist, i) {
-          return true;
-        },
-      );
-
-      if (ret == 0) {
-        return canv;
-      } else {
-        return [ptlist];
-      }
-    };
-
-    this.flatMount = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 40 + Math.random() * 400;
-      var wid = args.wid != undefined ? args.wid : 400 + Math.random() * 200;
-      var tex = args.tex != undefined ? args.tex : 80;
-      var cho = args.cho != undefined ? args.cho : 0.5;
-      var ret = args.ret != undefined ? args.ret : 0;
-
-      seed = seed != undefined ? seed : 0;
-
-      var canv = "";
-      var ptlist = [];
-      var reso = [5, 50];
-      var hoff = 0;
-      var flat = [];
-      for (var j = 0; j < reso[0]; j++) {
-        hoff += (Math.random() * yoff) / 100;
-        ptlist.push([]);
-        flat.push([]);
-        for (var i = 0; i < reso[1]; i++) {
-          var x = (i / reso[1] - 0.5) * Math.PI;
-          var y = Math.cos(x * 2) + 1;
-          y *= Noise.noise(x + 10, j * 0.1, seed);
-          var p = 1 - (j / reso[0]) * 0.6;
-          var nx = (x / Math.PI) * wid * p;
-          var ny = -y * hei * p + hoff;
-          var h = 100;
-          if (ny < -h * cho + hoff) {
-            ny = -h * cho + hoff;
-            if (flat[flat.length - 1].length % 2 == 0) {
-              flat[flat.length - 1].push([nx, ny]);
-            }
-          } else {
-            if (flat[flat.length - 1].length % 2 == 1) {
-              flat[flat.length - 1].push(
-                ptlist[ptlist.length - 1][ptlist[ptlist.length - 1].length - 1],
-              );
-            }
-          }
-
-          ptlist[ptlist.length - 1].push([nx, ny]);
-        }
-      }
-
-      //WHITE BG
-      canv += poly(ptlist[0].concat([[0, reso[0] * 4]]), {
-        xof: xoff,
-        yof: yoff,
-        fil: "white",
-        str: "none",
-      });
-      //OUTLINE
-      canv += stroke(
-        ptlist[0].map(function(x) {
-          return [x[0] + xoff, x[1] + yoff];
-        }),
-        { col: "rgba(100,100,100,0.3)", noi: 1, wid: 3 },
-      );
-
-      //canv += foot(ptlist,{xof:xoff,yof:yoff})
-      canv += texture(ptlist, {
-        xof: xoff,
-        yof: yoff,
-        tex: tex,
-        wid: 2,
-        dis: function() {
-          if (Math.random() > 0.5) {
-            return 0.1 + 0.4 * Math.random();
-          } else {
-            return 0.9 - 0.4 * Math.random();
-          }
-        },
-      });
-      var grlist1 = [];
-      var grlist2 = [];
-      for (var i = 0; i < flat.length; i += 2) {
-        if (flat[i].length >= 2) {
-          grlist1.push(flat[i][0]);
-          grlist2.push(flat[i][flat[i].length - 1]);
-        }
-      }
-
-      if (grlist1.length == 0) {
-        return canv;
-      }
-      var wb = [grlist1[0][0], grlist2[0][0]];
-      for (var i = 0; i < 3; i++) {
-        var p = 0.8 - i * 0.2;
-
-        grlist1.unshift([wb[0] * p, grlist1[0][1] - 5]);
-        grlist2.unshift([wb[1] * p, grlist2[0][1] - 5]);
-      }
-      wb = [grlist1[grlist1.length - 1][0], grlist2[grlist2.length - 1][0]];
-      for (var i = 0; i < 3; i++) {
-        var p = 0.6 - i * i * 0.1;
-        grlist1.push([wb[0] * p, grlist1[grlist1.length - 1][1] + 1]);
-        grlist2.push([wb[1] * p, grlist2[grlist2.length - 1][1] + 1]);
-      }
-
-      var d = 5;
-      grlist1 = div(grlist1, d);
-      grlist2 = div(grlist2, d);
-
-      var grlist = grlist1.reverse().concat(grlist2.concat([grlist1[0]]));
-      for (var i = 0; i < grlist.length; i++) {
-        var v = (1 - Math.abs((i % d) - d / 2) / (d / 2)) * 0.12;
-        grlist[i][0] *= 1 - v + Noise.noise(grlist[i][1] * 0.5) * v;
-      }
-      /*       for (var i = 0; i < ptlist.length; i++){
-        canv += poly(ptlist[i],{xof:xoff,yof:yoff,str:"red",fil:"none",wid:2})
-      }
- */
-      canv += poly(grlist, {
-        xof: xoff,
-        yof: yoff,
-        str: "none",
-        fil: "white",
-        wid: 2,
-      });
-      canv += stroke(grlist.map(x => [x[0] + xoff, x[1] + yoff]), {
-        wid: 3,
-        col: "rgba(100,100,100,0.2)",
-      });
-
-      var bound = function(plist) {
-        var xmin;
-        var xmax;
-        var ymin;
-        var ymax;
-        for (var i = 0; i < plist.length; i++) {
-          if (xmin == undefined || plist[i][0] < xmin) {
-            xmin = plist[i][0];
-          }
-          if (xmax == undefined || plist[i][0] > xmax) {
-            xmax = plist[i][0];
-          }
-          if (ymin == undefined || plist[i][1] < ymin) {
-            ymin = plist[i][1];
-          }
-          if (ymax == undefined || plist[i][1] > ymax) {
-            ymax = plist[i][1];
-          }
-        }
-        return { xmin: xmin, xmax: xmax, ymin: ymin, ymax: ymax };
-      };
-
-      canv += this.flatDec(xoff, yoff, bound(grlist));
-
-      return canv;
-    };
-
-    this.flatDec = function(xoff, yoff, grbd) {
-      var canv = "";
-
-      var tt = randChoice([0, 0, 1, 2, 3, 4]);
-
-      for (var j = 0; j < Math.random() * 5; j++) {
-        canv += Mount.rock(
-          xoff + normRand(grbd.xmin, grbd.xmax),
-          yoff + (grbd.ymin + grbd.ymax) / 2 + normRand(-10, 10) + 10,
-          Math.random() * 100,
-          {
-            wid: 10 + Math.random() * 20,
-            hei: 10 + Math.random() * 20,
-            sha: 2,
-          },
-        );
-      }
-      for (var j = 0; j < randChoice([0, 0, 1, 2]); j++) {
-        var xr = xoff + normRand(grbd.xmin, grbd.xmax);
-        var yr = yoff + (grbd.ymin + grbd.ymax) / 2 + normRand(-5, 5) + 20;
-        for (var k = 0; k < 2 + Math.random() * 3; k++) {
-          canv += Tree.tree08(
-            xr + Math.min(Math.max(normRand(-30, 30), grbd.xmin), grbd.xmax),
-            yr,
-            { hei: 60 + Math.random() * 40 },
-          );
-        }
-      }
-
-      if (tt == 0) {
-        for (var j = 0; j < Math.random() * 3; j++) {
-          canv += Mount.rock(
-            xoff + normRand(grbd.xmin, grbd.xmax),
-            yoff + (grbd.ymin + grbd.ymax) / 2 + normRand(-5, 5) + 20,
-            Math.random() * 100,
-            {
-              wid: 50 + Math.random() * 20,
-              hei: 40 + Math.random() * 20,
-              sha: 5,
-            },
-          );
-        }
-      }
-      if (tt == 1) {
-        var pmin = Math.random() * 0.5;
-        var pmax = Math.random() * 0.5 + 0.5;
-        var xmin = grbd.xmin * (1 - pmin) + grbd.xmax * pmin;
-        var xmax = grbd.xmin * (1 - pmax) + grbd.xmax * pmax;
-        for (var i = xmin; i < xmax; i += 30) {
-          canv += Tree.tree05(
-            xoff + i + 20 * normRand(-1, 1),
-            yoff + (grbd.ymin + grbd.ymax) / 2 + 20,
-            { hei: 100 + Math.random() * 200 },
-          );
-        }
-        for (var j = 0; j < Math.random() * 4; j++) {
-          canv += Mount.rock(
-            xoff + normRand(grbd.xmin, grbd.xmax),
-            yoff + (grbd.ymin + grbd.ymax) / 2 + normRand(-5, 5) + 20,
-            Math.random() * 100,
-            {
-              wid: 50 + Math.random() * 20,
-              hei: 40 + Math.random() * 20,
-              sha: 5,
-            },
-          );
-        }
-      } else if (tt == 2) {
-        for (var i = 0; i < randChoice([1, 1, 1, 1, 2, 2, 3]); i++) {
-          var xr = normRand(grbd.xmin, grbd.xmax);
-          var yr = (grbd.ymin + grbd.ymax) / 2;
-          canv += Tree.tree04(xoff + xr, yoff + yr + 20, {});
-          for (var j = 0; j < Math.random() * 2; j++) {
-            canv += Mount.rock(
-              xoff +
-                Math.max(
-                  grbd.xmin,
-                  Math.min(grbd.xmax, xr + normRand(-50, 50)),
-                ),
-              yoff + yr + normRand(-5, 5) + 20,
-              j * i * Math.random() * 100,
-              {
-                wid: 50 + Math.random() * 20,
-                hei: 40 + Math.random() * 20,
-                sha: 5,
-              },
-            );
-          }
-        }
-      } else if (tt == 3) {
-        for (var i = 0; i < randChoice([1, 1, 1, 1, 2, 2, 3]); i++) {
-          canv += Tree.tree06(
-            xoff + normRand(grbd.xmin, grbd.xmax),
-            yoff + (grbd.ymin + grbd.ymax) / 2,
-            { hei: 60 + Math.random() * 60 },
-          );
-        }
-      } else if (tt == 4) {
-        var pmin = Math.random() * 0.5;
-        var pmax = Math.random() * 0.5 + 0.5;
-        var xmin = grbd.xmin * (1 - pmin) + grbd.xmax * pmin;
-        var xmax = grbd.xmin * (1 - pmax) + grbd.xmax * pmax;
-        for (var i = xmin; i < xmax; i += 20) {
-          canv += Tree.tree07(
-            xoff + i + 20 * normRand(-1, 1),
-            yoff + (grbd.ymin + grbd.ymax) / 2 + normRand(-1, 1) + 0,
-            { hei: normRand(40, 80) },
-          );
-        }
-      }
-
-      for (var i = 0; i < 50 * Math.random(); i++) {
-        canv += Tree.tree02(
-          xoff + normRand(grbd.xmin, grbd.xmax),
-          yoff + normRand(grbd.ymin, grbd.ymax),
-        );
-      }
-
-      var ts = randChoice([0, 0, 0, 0, 1]);
-      if (ts == 1 && tt != 4) {
-        canv += Arch.arch01(
-          xoff + normRand(grbd.xmin, grbd.xmax),
-          yoff + (grbd.ymin + grbd.ymax) / 2 + 20,
-          Math.random(),
-          {
-            wid: normRand(160, 200),
-            hei: normRand(80, 100),
-            per: Math.random(),
-          },
-        );
-      }
-
-      return canv;
-    };
-
-    this.distMount = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 300;
-      var len = args.len != undefined ? args.len : 2000;
-      var seg = args.seg != undefined ? args.seg : 5;
-
-      seed = seed != undefined ? seed : 0;
-      var canv = "";
-      var span = 10;
-
-      var ptlist = [];
-
-      for (var i = 0; i < len / span / seg; i++) {
-        ptlist.push([]);
-        for (var j = 0; j < seg + 1; j++) {
-          var tran = function(k) {
-            return [
-              xoff + k * span,
-              yoff -
-                hei *
-                  Noise.noise(k * 0.05, seed) *
-                  Math.pow(Math.sin((Math.PI * k) / (len / span)), 0.5),
-            ];
-          };
-          ptlist[ptlist.length - 1].push(tran(i * seg + j));
-        }
-        for (var j = 0; j < seg / 2 + 1; j++) {
-          var tran = function(k) {
-            return [
-              xoff + k * span,
-              yoff +
-                24 *
-                  Noise.noise(k * 0.05, 2, seed) *
-                  Math.pow(Math.sin((Math.PI * k) / (len / span)), 1),
-            ];
-          };
-          ptlist[ptlist.length - 1].unshift(tran(i * seg + j * 2));
-        }
-      }
-      for (var i = 0; i < ptlist.length; i++) {
-        var getCol = function(x, y) {
-          var c = (Noise.noise(x * 0.02, y * 0.02, yoff) * 55 + 200) | 0;
-          return "rgb(" + c + "," + c + "," + c + ")";
-        };
-        canv += poly(ptlist[i], {
-          fil: getCol(...ptlist[i][ptlist[i].length - 1]),
-          str: "none",
-          wid: 1,
-        });
-
-        var T = PolyTools.triangulate(ptlist[i], {
-          area: 100,
-          convex: true,
-          optimize: false,
-        });
-        for (var k = 0; k < T.length; k++) {
-          var m = PolyTools.midPt(T[k]);
-          var co = getCol(m[0], m[1]);
-          canv += poly(T[k], { fil: co, str: co, wid: 1 });
-        }
-      }
-      return canv;
-    };
-
-    this.rock = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 80;
-      var wid = args.wid != undefined ? args.wid : 100;
-      var tex = args.tex != undefined ? args.tex : 40;
-      var ret = args.ret != undefined ? args.ret : 0;
-      var sha = args.sha != undefined ? args.sha : 10;
-
-      seed = seed != undefined ? seed : 0;
-
-      var canv = "";
-
-      var reso = [10, 50];
-      var ptlist = [];
-
-      for (var i = 0; i < reso[0]; i++) {
-        ptlist.push([]);
-
-        var nslist = [];
-        for (var j = 0; j < reso[1]; j++) {
-          nslist.push(Noise.noise(i, j * 0.2, seed));
-        }
-        loopNoise(nslist);
-
-        for (var j = 0; j < reso[1]; j++) {
-          var a = (j / reso[1]) * Math.PI * 2 - Math.PI / 2;
-          var l =
-            (wid * hei) /
-            Math.sqrt(
-              Math.pow(hei * Math.cos(a), 2) + Math.pow(wid * Math.sin(a), 2),
-            );
-
-          /*           var l = Math.sin(a)>0? Math.pow(Math.sin(a),0.1)*wid
-                             : - Math.pow(Math.sin(a+Math.PI),0.1)*wid */
-          l *= 0.7 + 0.3 * nslist[j];
-
-          var p = 1 - i / reso[0];
-
-          var nx = Math.cos(a) * l * p;
-          var ny = -Math.sin(a) * l * p;
-
-          if (Math.PI < a || a < 0) {
-            ny *= 0.2;
-          }
-
-          ny += hei * (i / reso[0]) * 0.2;
-
-          ptlist[ptlist.length - 1].push([nx, ny]);
-        }
-      }
-
-      //WHITE BG
-      canv += poly(ptlist[0].concat([[0, 0]]), {
-        xof: xoff,
-        yof: yoff,
-        fil: "white",
-        str: "none",
-      });
-      //OUTLINE
-      canv += stroke(
-        ptlist[0].map(function(x) {
-          return [x[0] + xoff, x[1] + yoff];
-        }),
-        { col: "rgba(100,100,100,0.3)", noi: 1, wid: 3 },
-      );
-      canv += texture(ptlist, {
-        xof: xoff,
-        yof: yoff,
-        tex: tex,
-        wid: 3,
-        sha: sha,
-        col: function(x) {
-          return (
-            "rgba(180,180,180," + (0.3 + Math.random() * 0.3).toFixed(3) + ")"
-          );
-        },
-        dis: function() {
-          if (Math.random() > 0.5) {
-            return 0.15 + 0.15 * Math.random();
-          } else {
-            return 0.85 - 0.15 * Math.random();
-          }
-        },
-      });
-
-      for (var i = 0; i < reso[0]; i++) {
-        //canv += poly(ptlist[i],{xof:xoff,yof:yoff,fil:"none",str:"red",wid:2})
-      }
-      return canv;
-    };
-  }();
-
-  var Arch = new function() {
-    var flip = function(ptlist, axis) {
-      axis = axis == undefined ? 0 : axis;
-      for (var i = 0; i < ptlist.length; i++) {
-        if (ptlist[i].length > 0) {
-          if (typeof ptlist[i][0] == "object") {
-            for (var j = 0; j < ptlist[i].length; j++) {
-              ptlist[i][j][0] = axis - (ptlist[i][j][0] - axis);
-            }
-          } else {
-            ptlist[i][0] = axis - (ptlist[i][0] - axis);
-          }
-        }
-      }
-      return ptlist;
-    };
-
-    var hut = function(xoff, yoff, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 40;
-      var wid = args.wid != undefined ? args.wid : 180;
-      var tex = args.tex != undefined ? args.tex : 300;
-
-      var reso = [10, 10];
-      var ptlist = [];
-
-      for (var i = 0; i < reso[0]; i++) {
-        ptlist.push([]);
-        var heir = hei + hei * 0.2 * Math.random();
-        for (var j = 0; j < reso[1]; j++) {
-          var nx =
-            wid * (i / (reso[0] - 1) - 0.5) * Math.pow(j / (reso[1] - 1), 0.7);
-          var ny = heir * (j / (reso[1] - 1));
-          ptlist[ptlist.length - 1].push([nx, ny]);
-        }
-      }
-      var canv = "";
-      canv += poly(
-        ptlist[0]
-          .slice(0, -1)
-          .concat(ptlist[ptlist.length - 1].slice(0, -1).reverse()),
-        { xof: xoff, yof: yoff, fil: "white", str: "none" },
-      );
-      canv += poly(ptlist[0], {
-        xof: xoff,
-        yof: yoff,
-        fil: "none",
-        str: "rgba(100,100,100,0.3)",
-        wid: 2,
-      });
-      canv += poly(ptlist[ptlist.length - 1], {
-        xof: xoff,
-        yof: yoff,
-        fil: "none",
-        str: "rgba(100,100,100,0.3)",
-        wid: 2,
-      });
-
-      canv += texture(ptlist, {
-        xof: xoff,
-        yof: yoff,
-        tex: tex,
-        wid: 1,
-        len: 0.25,
-        col: function(x) {
-          return (
-            "rgba(120,120,120," + (0.3 + Math.random() * 0.3).toFixed(3) + ")"
-          );
-        },
-        dis: function() {
-          return wtrand(a => a * a);
-        },
-        noi: function(x) {
-          return 5;
-        },
-      });
-
-      for (var i = 0; i < reso[0]; i++) {
-        //canv += poly(ptlist[i],{xof:xoff,yof:yoff,fil:"none",str:"red",wid:2})
-      }
-
-      return canv;
-    };
-
-    var box = function(xoff, yoff, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 20;
-      var wid = args.wid != undefined ? args.wid : 120;
-      var rot = args.rot != undefined ? args.rot : 0.7;
-      var per = args.per != undefined ? args.per : 4;
-      var tra = args.tra != undefined ? args.tra : true;
-      var bot = args.bot != undefined ? args.bot : true;
-      var wei = args.wei != undefined ? args.wei : 3;
-      var dec =
-        args.dec != undefined
-          ? args.dec
-          : function(a) {
-              return [];
-            };
-
-      var mid = -wid * 0.5 + wid * rot;
-      var bmid = -wid * 0.5 + wid * (1 - rot);
-      var ptlist = [];
-      ptlist.push(div([[-wid * 0.5, -hei], [-wid * 0.5, 0]], 5));
-      ptlist.push(div([[wid * 0.5, -hei], [wid * 0.5, 0]], 5));
-      if (bot) {
-        ptlist.push(div([[-wid * 0.5, 0], [mid, per]], 5));
-        ptlist.push(div([[wid * 0.5, 0], [mid, per]], 5));
-      }
-      ptlist.push(div([[mid, -hei], [mid, per]], 5));
-      if (tra) {
-        if (bot) {
-          ptlist.push(div([[-wid * 0.5, 0], [bmid, -per]], 5));
-          ptlist.push(div([[wid * 0.5, 0], [bmid, -per]], 5));
-        }
-        ptlist.push(div([[bmid, -hei], [bmid, -per]], 5));
-      }
-
-      var surf = (rot < 0.5) * 2 - 1;
-      ptlist = ptlist.concat(
-        dec({
-          pul: [surf * wid * 0.5, -hei],
-          pur: [mid, -hei + per],
-          pdl: [surf * wid * 0.5, 0],
-          pdr: [mid, per],
-        }),
-      );
-
-      var polist = [
-        [-wid * 0.5, -hei],
-        [wid * 0.5, -hei],
-        [wid * 0.5, 0],
-        [mid, per],
-        [-wid * 0.5, 0],
-      ];
-
-      var canv = "";
-      if (!tra) {
-        canv += poly(polist, {
-          xof: xoff,
-          yof: yoff,
-          str: "none",
-          fil: "white",
-        });
-      }
-
-      for (var i = 0; i < ptlist.length; i++) {
-        canv += stroke(
-          ptlist[i].map(function(x) {
-            return [x[0] + xoff, x[1] + yoff];
-          }),
-          {
-            col: "rgba(100,100,100,0.4)",
-            noi: 1,
-            wid: wei,
-            fun: function(x) {
-              return 1;
-            },
-          },
-        );
-      }
-      return canv;
-    };
-
-    var deco = function(style, args) {
-      var args = args != undefined ? args : {};
-      var pul = args.pul != undefined ? args.pul : [0, 0];
-      var pur = args.pur != undefined ? args.pur : [0, 100];
-      var pdl = args.pdl != undefined ? args.pdl : [100, 0];
-      var pdr = args.pdr != undefined ? args.pdr : [100, 100];
-      var hsp = args.hsp != undefined ? args.hsp : [1, 3];
-      var vsp = args.vsp != undefined ? args.vsp : [1, 2];
-
-      var plist = [];
-      var dl = div([pul, pdl], vsp[1]);
-      var dr = div([pur, pdr], vsp[1]);
-      var du = div([pul, pur], hsp[1]);
-      var dd = div([pdl, pdr], hsp[1]);
-
-      if (style == 1) {
-        //-| |-
-        var mlu = du[hsp[0]];
-        var mru = du[du.length - 1 - hsp[0]];
-        var mld = dd[hsp[0]];
-        var mrd = dd[du.length - 1 - hsp[0]];
-
-        for (var i = vsp[0]; i < dl.length - vsp[0]; i += vsp[0]) {
-          var mml = div([mlu, mld], vsp[1])[i];
-          var mmr = div([mru, mrd], vsp[1])[i];
-          var ml = dl[i];
-          var mr = dr[i];
-          plist.push(div([mml, ml], 5));
-          plist.push(div([mmr, mr], 5));
-        }
-        plist.push(div([mlu, mld], 5));
-        plist.push(div([mru, mrd], 5));
-      } else if (style == 2) {
-        //||||
-
-        for (var i = hsp[0]; i < du.length - hsp[0]; i += hsp[0]) {
-          var mu = du[i];
-          var md = dd[i];
-          plist.push(div([mu, md], 5));
-        }
-      } else if (style == 3) {
-        //|##|
-        var mlu = du[hsp[0]];
-        var mru = du[du.length - 1 - hsp[0]];
-        var mld = dd[hsp[0]];
-        var mrd = dd[du.length - 1 - hsp[0]];
-
-        for (var i = vsp[0]; i < dl.length - vsp[0]; i += vsp[0]) {
-          var mml = div([mlu, mld], vsp[1])[i];
-          var mmr = div([mru, mrd], vsp[1])[i];
-          var mmu = div([mlu, mru], vsp[1])[i];
-          var mmd = div([mld, mrd], vsp[1])[i];
-
-          var ml = dl[i];
-          var mr = dr[i];
-          plist.push(div([mml, mmr], 5));
-          plist.push(div([mmu, mmd], 5));
-        }
-        plist.push(div([mlu, mld], 5));
-        plist.push(div([mru, mrd], 5));
-      }
-      return plist;
-    };
-
-    var rail = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 20;
-      var wid = args.wid != undefined ? args.wid : 180;
-      var rot = args.rot != undefined ? args.rot : 0.7;
-      var per = args.per != undefined ? args.per : 4;
-      var seg = args.seg != undefined ? args.seg : 4;
-      var wei = args.wei != undefined ? args.wei : 1;
-      var tra = args.tra != undefined ? args.tra : true;
-      var fro = args.fro != undefined ? args.fro : true;
-
-      seed = seed != undefined ? seed : 0;
-
-      var mid = -wid * 0.5 + wid * rot;
-      var bmid = -wid * 0.5 + wid * (1 - rot);
-      var ptlist = [];
-
-      if (fro) {
-        ptlist.push(div([[-wid * 0.5, 0], [mid, per]], seg));
-        ptlist.push(div([[mid, per], [wid * 0.5, 0]], seg));
-      }
-      if (tra) {
-        ptlist.push(div([[-wid * 0.5, 0], [bmid, -per]], seg));
-        ptlist.push(div([[bmid, -per], [wid * 0.5, 0]], seg));
-      }
-      if (fro) {
-        ptlist.push(div([[-wid * 0.5, -hei], [mid, -hei + per]], seg));
-        ptlist.push(div([[mid, -hei + per], [wid * 0.5, -hei]], seg));
-      }
-      if (tra) {
-        ptlist.push(div([[-wid * 0.5, -hei], [bmid, -hei - per]], seg));
-        ptlist.push(div([[bmid, -hei - per], [wid * 0.5, -hei]], seg));
-      }
-      if (tra) {
-        var open = Math.floor(Math.random() * ptlist.length);
-        ptlist[open] = ptlist[open].slice(0, -1);
-        ptlist[(open + ptlist.length) % ptlist.length] = ptlist[
-          (open + ptlist.length) % ptlist.length
-        ].slice(0, -1);
-      }
-      var canv = "";
-
-      for (var i = 0; i < ptlist.length / 2; i++) {
-        for (var j = 0; j < ptlist[i].length; j++) {
-          //ptlist.push(div([ptlist[i][j],ptlist[4+i][j]],2))
-          ptlist[i][j][1] += (Noise.noise(i, j * 0.5, seed) - 0.5) * hei;
-          ptlist[(ptlist.length / 2 + i) % ptlist.length][
-            j % ptlist[(ptlist.length / 2 + i) % ptlist.length].length
-          ][1] += (Noise.noise(i + 0.5, j * 0.5, seed) - 0.5) * hei;
-          var ln = div(
-            [
-              ptlist[i][j],
-              ptlist[(ptlist.length / 2 + i) % ptlist.length][
-                j % ptlist[(ptlist.length / 2 + i) % ptlist.length].length
-              ],
-            ],
-            2,
-          );
-          ln[0][0] += (Math.random() - 0.5) * hei * 0.5;
-          canv += poly(ln, {
-            xof: xoff,
-            yof: yoff,
-            fil: "none",
-            str: "rgba(100,100,100,0.5)",
-            wid: 2,
-          });
-        }
-      }
-
-      for (var i = 0; i < ptlist.length; i++) {
-        canv += stroke(
-          ptlist[i].map(function(x) {
-            return [x[0] + xoff, x[1] + yoff];
-          }),
-          {
-            col: "rgba(100,100,100,0.5)",
-            noi: 0.5,
-            wid: wei,
-            fun: function(x) {
-              return 1;
-            },
-          },
-        );
-      }
-      return canv;
-    };
-
-    var roof = function(xoff, yoff, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 20;
-      var wid = args.wid != undefined ? args.wid : 120;
-      var rot = args.rot != undefined ? args.rot : 0.7;
-      var per = args.per != undefined ? args.per : 4;
-      var cor = args.cor != undefined ? args.cor : 5;
-      var wei = args.wei != undefined ? args.wei : 3;
-      var pla = args.pla != undefined ? args.pla : [0, ""];
-
-      var opf = function(ptlist) {
-        if (rot < 0.5) {
-          return flip(ptlist);
-        } else {
-          return ptlist;
-        }
-      };
-      var rrot = rot < 0.5 ? 1 - rot : rot;
-
-      var mid = -wid * 0.5 + wid * rrot;
-      var bmid = -wid * 0.5 + wid * (1 - rrot);
-      var quat = (mid + wid * 0.5) * 0.5 - mid;
-
-      var ptlist = [];
-      ptlist.push(
-        div(
-          opf([
-            [-wid * 0.5 + quat, -hei - per / 2],
-            [-wid * 0.5 + quat * 0.5, -hei / 2 - per / 4],
-            [-wid * 0.5 - cor, 0],
-          ]),
-          5,
-        ),
-      );
-      ptlist.push(
-        div(
-          opf([
-            [mid + quat, -hei],
-            [(mid + quat + wid * 0.5) / 2, -hei / 2],
-            [wid * 0.5 + cor, 0],
-          ]),
-          5,
-        ),
-      );
-      ptlist.push(
-        div(
-          opf([
-            [mid + quat, -hei],
-            [mid + quat / 2, -hei / 2 + per / 2],
-            [mid + cor, per],
-          ]),
-          5,
-        ),
-      );
-
-      ptlist.push(div(opf([[-wid * 0.5 - cor, 0], [mid + cor, per]]), 5));
-      ptlist.push(div(opf([[wid * 0.5 + cor, 0], [mid + cor, per]]), 5));
-
-      ptlist.push(
-        div(opf([[-wid * 0.5 + quat, -hei - per / 2], [mid + quat, -hei]]), 5),
-      );
-
-      var canv = "";
-
-      var polist = opf([
-        [-wid * 0.5, 0],
-        [-wid * 0.5 + quat, -hei - per / 2],
-        [mid + quat, -hei],
-        [wid * 0.5, 0],
-        [mid, per],
-      ]);
-      canv += poly(polist, { xof: xoff, yof: yoff, str: "none", fil: "white" });
-
-      for (var i = 0; i < ptlist.length; i++) {
-        canv += stroke(
-          ptlist[i].map(function(x) {
-            return [x[0] + xoff, x[1] + yoff];
-          }),
-          {
-            col: "rgba(100,100,100,0.4)",
-            noi: 1,
-            wid: wei,
-            fun: function(x) {
-              return 1;
-            },
-          },
-        );
-      }
-
-      if (pla[0] == 1) {
-        var pp = opf([
-          [mid + quat / 2, -hei / 2 + per / 2],
-          [-wid * 0.5 + quat * 0.5, -hei / 2 - per / 4],
-        ]);
-        if (pp[0][0] > pp[1][0]) {
-          pp = [pp[1], pp[0]];
-        }
-        var mp = PolyTools.midPt(pp);
-        var a = Math.atan2(pp[1][1] - pp[0][1], pp[1][0] - pp[0][0]);
-        var adeg = (a * 180) / Math.PI;
-        canv +=
-          "<text font-size='" +
-          hei * 0.6 +
-          "' font-family='Verdana'" +
-          " style='fill:rgba(100,100,100,0.9)'" +
-          " text-anchor='middle' transform='translate(" +
-          (mp[0] + xoff) +
-          "," +
-          (mp[1] + yoff) +
-          ") rotate(" +
-          adeg +
-          ")'>" +
-          pla[1] +
-          "</text>";
-      }
-      return canv;
-    };
-
-    var pagroof = function(xoff, yoff, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 20;
-      var wid = args.wid != undefined ? args.wid : 120;
-      var rot = args.rot != undefined ? args.rot : 0.7;
-      var per = args.per != undefined ? args.per : 4;
-      var cor = args.cor != undefined ? args.cor : 10;
-      var sid = args.sid != undefined ? args.sid : 4;
-      var wei = args.wei != undefined ? args.wei : 3;
-
-      var ptlist = [];
-      var polist = [[0, -hei]];
-      var canv = "";
-      for (var i = 0; i < sid; i++) {
-        var fx = wid * ((i * 1.0) / (sid - 1) - 0.5);
-        var fy = per * (1 - Math.abs((i * 1.0) / (sid - 1) - 0.5) * 2);
-        var fxx = (wid + cor) * ((i * 1.0) / (sid - 1) - 0.5);
-        if (i > 0) {
-          ptlist.push([ptlist[ptlist.length - 1][2], [fxx, fy]]);
-        }
-        ptlist.push([[0, -hei], [fx * 0.5, (-hei + fy) * 0.5], [fxx, fy]]);
-        polist.push([fxx, fy]);
-      }
-
-      canv += poly(polist, { xof: xoff, yof: yoff, str: "none", fil: "white" });
-      for (var i = 0; i < ptlist.length; i++) {
-        canv += stroke(
-          div(ptlist[i], 5).map(function(x) {
-            return [x[0] + xoff, x[1] + yoff];
-          }),
-          {
-            col: "rgba(100,100,100,0.4)",
-            noi: 1,
-            wid: wei,
-            fun: function(x) {
-              return 1;
-            },
-          },
-        );
-      }
-
-      return canv;
-    };
-
-    this.arch01 = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 70;
-      var wid = args.wid != undefined ? args.wid : 180;
-      var rot = args.rot != undefined ? args.rot : 0.7;
-      var per = args.per != undefined ? args.per : 5;
-
-      seed = seed != undefined ? seed : 0;
-
-      var p = 0.4 + Math.random() * 0.2;
-      var h0 = hei * p;
-      var h1 = hei * (1 - p);
-
-      var canv = "";
-      canv += hut(xoff, yoff - hei, { hei: h0, wid: wid });
-      canv += box(xoff, yoff, {
-        hei: h1,
-        wid: (wid * 2) / 3,
-        per: per,
-        bot: false,
-      });
-
-      canv += rail(xoff, yoff, seed, {
-        tra: true,
-        fro: false,
-        hei: 10,
-        wid: wid,
-        per: per * 2,
-        seg: (3 + Math.random() * 3) | 0,
-      });
-
-      var mcnt = randChoice([0, 1, 1, 2]);
-      if (mcnt == 1) {
-        canv += Man.man(xoff + normRand(-wid / 3, wid / 3), yoff, {
-          fli: randChoice([true, false]),
-          sca: 0.42,
-        });
-      } else if (mcnt == 2) {
-        canv += Man.man(xoff + normRand(-wid / 4, -wid / 5), yoff, {
-          fli: false,
-          sca: 0.42,
-        });
-        canv += Man.man(xoff + normRand(wid / 5, wid / 4), yoff, {
-          fli: true,
-          sca: 0.42,
-        });
-      }
-      canv += rail(xoff, yoff, seed, {
-        tra: false,
-        fro: true,
-        hei: 10,
-        wid: wid,
-        per: per * 2,
-        seg: (3 + Math.random() * 3) | 0,
-      });
-
-      return canv;
-    };
-
-    this.arch02 = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 10;
-      var wid = args.wid != undefined ? args.wid : 50;
-      var rot = args.rot != undefined ? args.rot : 0.3;
-      var per = args.per != undefined ? args.per : 5;
-      var sto = args.sto != undefined ? args.sto : 3;
-      var sty = args.sty != undefined ? args.sty : 1;
-      var rai = args.rai != undefined ? args.rai : false;
-
-      seed = seed != undefined ? seed : 0;
-      var canv = "";
-
-      var hoff = 0;
-      for (var i = 0; i < sto; i++) {
-        canv += box(xoff, yoff - hoff, {
-          tra: false,
-          hei: hei,
-          wid: wid * Math.pow(0.85, i),
-          rot: rot,
-          wei: 1.5,
-          per: per,
-          dec: function(a) {
-            return deco(
-              sty,
-              Object.assign({}, a, {
-                hsp: [[], [1, 5], [1, 5], [1, 4]][sty],
-                vsp: [[], [1, 2], [1, 2], [1, 3]][sty],
-              }),
-            );
-          },
-        });
-        canv += rai
-          ? rail(xoff, yoff - hoff, i * 0.2, {
-              wid: wid * Math.pow(0.85, i) * 1.1,
-              hei: hei / 2,
-              per: per,
-              rot: rot,
-              wei: 0.5,
-              tra: false,
-            })
-          : [];
-        var pla = undefined;
-        if (sto == 1 && Math.random() < 1 / 3) {
-          pla = [1, "Pizza Hut"];
-        }
-        canv += roof(xoff, yoff - hoff - hei, {
-          hei: hei,
-          wid: wid * Math.pow(0.9, i),
-          rot: rot,
-          wei: 1.5,
-          per: per,
-          pla: pla,
-        });
-
-        hoff += hei * 1.5;
-      }
-      return canv;
-    };
-    this.arch03 = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 10;
-      var wid = args.wid != undefined ? args.wid : 50;
-      var rot = args.rot != undefined ? args.rot : 0.7;
-      var per = args.per != undefined ? args.per : 5;
-      var sto = args.sto != undefined ? args.sto : 7;
-
-      seed = seed != undefined ? seed : 0;
-      var canv = "";
-
-      var hoff = 0;
-      for (var i = 0; i < sto; i++) {
-        canv += box(xoff, yoff - hoff, {
-          tra: false,
-          hei: hei,
-          wid: wid * Math.pow(0.85, i),
-          rot: rot,
-          wei: 1.5,
-          per: per / 2,
-          dec: function(a) {
-            return deco(1, Object.assign({}, a, { hsp: [1, 4], vsp: [1, 2] }));
-          },
-        });
-        canv += rail(xoff, yoff - hoff, i * 0.2, {
-          seg: 5,
-          wid: wid * Math.pow(0.85, i) * 1.1,
-          hei: hei / 2,
-          per: per / 2,
-          rot: rot,
-          wei: 0.5,
-          tra: false,
-        });
-        canv += pagroof(xoff, yoff - hoff - hei, {
-          hei: hei * 1.5,
-          wid: wid * Math.pow(0.9, i),
-          rot: rot,
-          wei: 1.5,
-          per: per,
-        });
-        hoff += hei * 1.5;
-      }
-      return canv;
-    };
-    this.arch04 = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 15;
-      var wid = args.wid != undefined ? args.wid : 30;
-      var rot = args.rot != undefined ? args.rot : 0.7;
-      var per = args.per != undefined ? args.per : 5;
-      var sto = args.sto != undefined ? args.sto : 2;
-
-      seed = seed != undefined ? seed : 0;
-      var canv = "";
-
-      var hoff = 0;
-      for (var i = 0; i < sto; i++) {
-        canv += box(xoff, yoff - hoff, {
-          tra: true,
-          hei: hei,
-          wid: wid * Math.pow(0.85, i),
-          rot: rot,
-          wei: 1.5,
-          per: per / 2,
-          dec: function(a) {
-            return [];
-          },
-        });
-        canv += rail(xoff, yoff - hoff, i * 0.2, {
-          seg: 3,
-          wid: wid * Math.pow(0.85, i) * 1.2,
-          hei: hei / 3,
-          per: per / 2,
-          rot: rot,
-          wei: 0.5,
-          tra: true,
-        });
-        canv += pagroof(xoff, yoff - hoff - hei, {
-          hei: hei * 1,
-          wid: wid * Math.pow(0.9, i),
-          rot: rot,
-          wei: 1.5,
-          per: per,
-        });
-        hoff += hei * 1.2;
-      }
-      return canv;
-    };
-
-    this.boat01 = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var len = args.len != undefined ? args.len : 120;
-      var sca = args.sca != undefined ? args.sca : 1;
-      var fli = args.fli != undefined ? args.fli : false;
-      var canv = "";
-
-      var dir = fli ? -1 : 1;
-      canv += Man.man(xoff + 20 * sca * dir, yoff, {
-        ite: Man.stick01,
-        hat: Man.hat02,
-        sca: 0.5 * sca,
-        fli: !fli,
-        len: [0, 30, 20, 30, 10, 30, 30, 30, 30],
-      });
-
-      var plist1 = [];
-      var plist2 = [];
-      var fun1 = function(x) {
-        return Math.pow(Math.sin(x * Math.PI), 0.5) * 7 * sca;
-      };
-      var fun2 = function(x) {
-        return Math.pow(Math.sin(x * Math.PI), 0.5) * 10 * sca;
-      };
-      for (var i = 0; i < len * sca; i += 5 * sca) {
-        plist1.push([i * dir, fun1(i / len)]);
-        plist2.push([i * dir, fun2(i / len)]);
-      }
-      var plist = plist1.concat(plist2.reverse());
-      canv += poly(plist, { xof: xoff, yof: yoff, fil: "white" });
-      canv += stroke(plist.map(v => [xoff + v[0], yoff + v[1]]), {
-        wid: 1,
-        fun: function(x) {
-          return Math.sin(x * Math.PI * 2);
-        },
-        col: "rgba(100,100,100,0.4)",
-      });
-
-      return canv;
-    };
-
-    this.transmissionTower01 = function(xoff, yoff, seed, args) {
-      var args = args != undefined ? args : {};
-      var hei = args.hei != undefined ? args.hei : 100;
-      var wid = args.wid != undefined ? args.wid : 20;
-
-      var canv = "";
-      var toGlobal = function(v) {
-        return [v[0] + xoff, v[1] + yoff];
-      };
-
-      var quickstroke = function(pl) {
-        return stroke(div(pl, 5).map(toGlobal), {
-          wid: 1,
-          fun: x => 0.5,
-          col: "rgba(100,100,100,0.4)",
-        });
-      };
-
-      var p00 = [-wid * 0.05, -hei];
-      var p01 = [wid * 0.05, -hei];
-
-      var p10 = [-wid * 0.1, -hei * 0.9];
-      var p11 = [wid * 0.1, -hei * 0.9];
-
-      var p20 = [-wid * 0.2, -hei * 0.5];
-      var p21 = [wid * 0.2, -hei * 0.5];
-
-      var p30 = [-wid * 0.5, 0];
-      var p31 = [wid * 0.5, 0];
-
-      var bch = [[0.7, -0.85], [1, -0.675], [0.7, -0.5]];
-
-      for (var i = 0; i < bch.length; i++) {
-        canv += quickstroke([
-          [-bch[i][0] * wid, bch[i][1] * hei],
-          [bch[i][0] * wid, bch[i][1] * hei],
-        ]);
-        canv += quickstroke([
-          [-bch[i][0] * wid, bch[i][1] * hei],
-          [0, (bch[i][1] - 0.05) * hei],
-        ]);
-        canv += quickstroke([
-          [bch[i][0] * wid, bch[i][1] * hei],
-          [0, (bch[i][1] - 0.05) * hei],
-        ]);
-
-        canv += quickstroke([
-          [-bch[i][0] * wid, bch[i][1] * hei],
-          [-bch[i][0] * wid, (bch[i][1] + 0.1) * hei],
-        ]);
-        canv += quickstroke([
-          [bch[i][0] * wid, bch[i][1] * hei],
-          [bch[i][0] * wid, (bch[i][1] + 0.1) * hei],
-        ]);
-      }
-
-      var l10 = div([p00, p10, p20, p30], 5);
-      var l11 = div([p01, p11, p21, p31], 5);
-
-      for (var i = 0; i < l10.length - 1; i++) {
-        canv += quickstroke([l10[i], l11[i + 1]]);
-        canv += quickstroke([l11[i], l10[i + 1]]);
-      }
-
-      canv += quickstroke([p00, p01]);
-      canv += quickstroke([p10, p11]);
-      canv += quickstroke([p20, p21]);
-      canv += quickstroke([p00, p10, p20, p30]);
-      canv += quickstroke([p01, p11, p21, p31]);
-
-      return canv;
-    };
-  }();
-
-  var Man = new function() {
-    var expand = function(ptlist, wfun) {
-      vtxlist0 = [];
-      vtxlist1 = [];
-      vtxlist = [];
-      var n0 = Math.random() * 10;
-      for (var i = 1; i < ptlist.length - 1; i++) {
-        var w = wfun(i / ptlist.length);
-        var a1 = Math.atan2(
-          ptlist[i][1] - ptlist[i - 1][1],
-          ptlist[i][0] - ptlist[i - 1][0],
-        );
-        var a2 = Math.atan2(
-          ptlist[i][1] - ptlist[i + 1][1],
-          ptlist[i][0] - ptlist[i + 1][0],
-        );
-        var a = (a1 + a2) / 2;
-        if (a < a2) {
-          a += Math.PI;
-        }
-        vtxlist0.push([
-          ptlist[i][0] + w * Math.cos(a),
-          ptlist[i][1] + w * Math.sin(a),
-        ]);
-        vtxlist1.push([
-          ptlist[i][0] - w * Math.cos(a),
-          ptlist[i][1] - w * Math.sin(a),
-        ]);
-      }
-      var l = ptlist.length - 1;
-      var a0 =
-        Math.atan2(ptlist[1][1] - ptlist[0][1], ptlist[1][0] - ptlist[0][0]) -
-        Math.PI / 2;
-      var a1 =
-        Math.atan2(
-          ptlist[l][1] - ptlist[l - 1][1],
-          ptlist[l][0] - ptlist[l - 1][0],
-        ) -
-        Math.PI / 2;
-      var w0 = wfun(0);
-      var w1 = wfun(1);
-      vtxlist0.unshift([
-        ptlist[0][0] + w0 * Math.cos(a0),
-        ptlist[0][1] + w0 * Math.sin(a0),
-      ]);
-      vtxlist1.unshift([
-        ptlist[0][0] - w0 * Math.cos(a0),
-        ptlist[0][1] - w0 * Math.sin(a0),
-      ]);
-      vtxlist0.push([
-        ptlist[l][0] + w1 * Math.cos(a1),
-        ptlist[l][1] + w1 * Math.sin(a1),
-      ]);
-      vtxlist1.push([
-        ptlist[l][0] - w1 * Math.cos(a1),
-        ptlist[l][1] - w1 * Math.sin(a1),
-      ]);
-      return [vtxlist0, vtxlist1];
-    };
-
-    var tranpoly = function(p0, p1, ptlist) {
-      var plist = ptlist.map(function(v) {
-        return [-v[0], v[1]];
-      });
-      var ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) - Math.PI / 2;
-      var scl = distance(p0, p1);
-      var qlist = plist.map(function(v) {
-        var d = distance(v, [0, 0]);
-        var a = Math.atan2(v[1], v[0]);
-        return [
-          p0[0] + d * scl * Math.cos(ang + a),
-          p0[1] + d * scl * Math.sin(ang + a),
-        ];
-      });
-      return qlist;
-    };
-    var flipper = function(plist) {
-      return plist.map(function(v) {
-        return [-v[0], v[1]];
-      });
-    };
-
-    this.hat01 = function(p0, p1, args) {
-      var args = args != undefined ? args : {};
-      var fli = args.fli != undefined ? args.fli : false;
-
-      var canv = "";
-      var seed = Math.random();
-      var f = fli
-        ? flipper
-        : function(x) {
-            return x;
-          };
-      //var plist = [[-0.5,0.5],[0.5,0.5],[0.5,1],[-0.5,2]]
-      canv += poly(
-        tranpoly(
-          p0,
-          p1,
-          f([
-            [-0.3, 0.5],
-            [0.3, 0.8],
-            [0.2, 1],
-            [0, 1.1],
-            [-0.3, 1.15],
-            [-0.55, 1],
-            [-0.65, 0.5],
-          ]),
-        ),
-        { fil: "rgba(100,100,100,0.8)" },
-      );
-
-      var qlist1 = [];
-      for (var i = 0; i < 10; i++) {
-        qlist1.push([
-          -0.3 - Noise.noise(i * 0.2, seed) * i * 0.1,
-          0.5 - i * 0.3,
-        ]);
-      }
-      canv += poly(tranpoly(p0, p1, f(qlist1)), {
-        str: "rgba(100,100,100,0.8)",
-        wid: 1,
-      });
-
-      return canv;
-    };
-
-    this.hat02 = function(p0, p1, args) {
-      var args = args != undefined ? args : {};
-      var fli = args.fli != undefined ? args.fli : false;
-
-      var canv = "";
-      var seed = Math.random();
-
-      var f = fli
-        ? flipper
-        : function(x) {
-            return x;
-          };
-      // canv += poly(tranpoly(p0,p1,[
-      //   [-0.3,0.6],[-0.15,1.0],[0,1.1],[0.15,1.0],[0.3,0.6]
-      //   ]),{fil:"white",str:"rgba(130,130,130,0.8)",wid:1})
-      canv += poly(
-        tranpoly(
-          p0,
-          p1,
-          f([
-            [-0.3, 0.5],
-            [-1.1, 0.5],
-            [-1.2, 0.6],
-            [-1.1, 0.7],
-            [-0.3, 0.8],
-            [0.3, 0.8],
-            [1.0, 0.7],
-            [1.3, 0.6],
-            [1.2, 0.5],
-            [0.3, 0.5],
-          ]),
-        ),
-        { fil: "rgba(100,100,100,0.8)" },
-      );
-      return canv;
-    };
-
-    this.stick01 = function(p0, p1, args) {
-      var args = args != undefined ? args : {};
-      var fli = args.fli != undefined ? args.fli : false;
-
-      var canv = "";
-      var seed = Math.random();
-      var f = fli
-        ? flipper
-        : function(x) {
-            return x;
-          };
-
-      var qlist1 = [];
-      var l = 12;
-      for (var i = 0; i < l; i++) {
-        qlist1.push([
-          -Noise.noise(i * 0.1, seed) * 0.1 * Math.sin((i / l) * Math.PI) * 5,
-          0 + i * 0.3,
-        ]);
-      }
-      canv += poly(tranpoly(p0, p1, f(qlist1)), {
-        str: "rgba(100,100,100,0.5)",
-        wid: 1,
-      });
-
-      return canv;
-    };
-
-    //      2
-    //    1/
-    // 7/  | \_ 6
-    // 8| 0 \ 5
-    //      /3
-    //     4
-
-    this.man = function(xoff, yoff, args) {
-      var args = args != undefined ? args : {};
-      var sca = args.sca != undefined ? args.sca : 0.5;
-      var hat = args.hat != undefined ? args.hat : Man.hat01;
-      var ite =
-        args.ite != undefined
-          ? args.ite
-          : function() {
-              return "";
-            };
-      var fli = args.fli != undefined ? args.fli : true;
-      var ang =
-        args.ang != undefined
-          ? args.ang
-          : [
-              0,
-              -Math.PI / 2,
-              normRand(0, 0),
-              (Math.PI / 4) * Math.random(),
-              ((Math.PI * 3) / 4) * Math.random(),
-              (Math.PI * 3) / 4,
-              -Math.PI / 4,
-              (-Math.PI * 3) / 4 - (Math.PI / 4) * Math.random(),
-              -Math.PI / 4,
-            ];
-      var len =
-        args.len != undefined ? args.len : [0, 30, 20, 30, 30, 30, 30, 30, 30];
-
-      len = len.map(function(v) {
-        return v * sca;
-      });
-      var canv = "";
-      var sct = {
-        0: { 1: { 2: {}, 5: { 6: {} }, 7: { 8: {} } }, 3: { 4: {} } },
-      };
-      var toGlobal = function(v) {
-        return [(fli ? -1 : 1) * v[0] + xoff, v[1] + yoff];
-      };
-
-      function gpar(sct, ind) {
-        var keys = Object.keys(sct);
-        for (var i = 0; i < keys.length; i++) {
-          if (keys[i] == ind) {
-            return [ind];
-          } else {
-            var r = gpar(sct[keys[i]], ind);
-            if (r != false) {
-              return [parseFloat(keys[i])].concat(r);
-            }
-          }
-        }
-        return false;
-      }
-      function grot(sct, ind) {
-        var par = gpar(sct, ind);
-        var rot = 0;
-        for (var i = 0; i < par.length; i++) {
-          rot += ang[par[i]];
-        }
-        return rot;
-      }
-      function gpos(sct, ind) {
-        var par = gpar(sct, ind);
-        var pos = [0, 0];
-        for (var i = 0; i < par.length; i++) {
-          var a = grot(sct, par[i]);
-          pos[0] += len[par[i]] * Math.cos(a);
-          pos[1] += len[par[i]] * Math.sin(a);
-        }
-        return pos;
-      }
-
-      var pts = [];
-      for (var i = 0; i < ang.length; i++) {
-        pts.push(gpos(sct, i));
-      }
-      yoff -= pts[4][1];
-
-      for (var i = 1; i < pts.length; i++) {
-        var par = gpar(sct, i);
-        var p0 = gpos(sct, par[par.length - 2]);
-        var s = div([p0, pts[i]], 10);
-        //canv += stroke(s.map(toGlobal))
-      }
-
-      var cloth = function(plist, fun) {
-        var canv = "";
-        var tlist = bezmh(plist, 2);
-        var [tlist1, tlist2] = expand(tlist, fun);
-        canv += poly(tlist1.concat(tlist2.reverse()).map(toGlobal), {
-          fil: "white",
-        });
-        canv += stroke(tlist1.map(toGlobal), {
-          wid: 1,
-          col: "rgba(100,100,100,0.5)",
-        });
-        canv += stroke(tlist2.map(toGlobal), {
-          wid: 1,
-          col: "rgba(100,100,100,0.6)",
-        });
-
-        return canv;
-      };
-
-      var fsleeve = function(x) {
-        return (
-          sca *
-          8 *
-          (Math.sin(0.5 * x * Math.PI) * Math.pow(Math.sin(x * Math.PI), 0.1) +
-            (1 - x) * 0.4)
-        );
-      };
-      var fbody = function(x) {
-        return (
-          sca *
-          11 *
-          (Math.sin(0.5 * x * Math.PI) * Math.pow(Math.sin(x * Math.PI), 0.1) +
-            (1 - x) * 0.5)
-        );
-      };
-      var fhead = function(x) {
-        return sca * 7 * Math.pow(0.25 - Math.pow(x - 0.5, 2), 0.3);
-      };
-
-      canv += ite(toGlobal(pts[8]), toGlobal(pts[6]), { fli: fli });
-
-      canv += cloth([pts[1], pts[7], pts[8]], fsleeve);
-      canv += cloth([pts[1], pts[0], pts[3], pts[4]], fbody);
-      canv += cloth([pts[1], pts[5], pts[6]], fsleeve);
-      canv += cloth([pts[1], pts[2]], fhead);
-
-      var hlist = bezmh([pts[1], pts[2]], 2);
-      var [hlist1, hlist2] = expand(hlist, fhead);
-      hlist1.splice(0, Math.floor(hlist1.length * 0.1));
-      hlist2.splice(0, Math.floor(hlist2.length * 0.95));
-      canv += poly(hlist1.concat(hlist2.reverse()).map(toGlobal), {
-        fil: "rgba(100,100,100,0.6)",
-      });
-
-      canv += hat(toGlobal(pts[1]), toGlobal(pts[2]), { fli: fli });
-
-      return canv;
-    };
-  }();
-
-  function water(xoff, yoff, seed, args) {
-    var args = args != undefined ? args : {};
-    var hei = args.hei != undefined ? args.hei : 2;
-    var len = args.len != undefined ? args.len : 800;
-    var clu = args.clu != undefined ? args.clu : 10;
-    var canv = "";
-
-    var ptlist = [];
-    var yk = 0;
-    for (var i = 0; i < clu; i++) {
-      ptlist.push([]);
-      var xk = (Math.random() - 0.5) * (len / 8);
-      yk += Math.random() * 5;
-      var lk = len / 4 + Math.random() * (len / 4);
-      var reso = 5;
-      for (var j = -lk; j < lk; j += reso) {
-        ptlist[ptlist.length - 1].push([
-          j + xk,
-          Math.sin(j * 0.2) * hei * Noise.noise(j * 0.1) - 20 + yk,
-        ]);
-      }
-    }
-
-    for (var j = 1; j < ptlist.length; j += 1) {
-      canv += stroke(
-        ptlist[j].map(function(x) {
-          return [x[0] + xoff, x[1] + yoff];
-        }),
-        {
-          col:
-            "rgba(100,100,100," + (0.3 + Math.random() * 0.3).toFixed(3) + ")",
-          wid: 1,
-        },
-      );
-    }
-
-    return canv;
-  }
-
-  function mountplanner(xmin, xmax) {
-    function locmax(x, y, f, r) {
-      var z0 = f(x, y);
-      if (z0 <= 0.3) {
-        return false;
-      }
-      for (var i = x - r; i < x + r; i++) {
-        for (var j = y - r; j < y + r; j++) {
-          if (f(i, j) > z0) {
-            return false;
-          }
-        }
-      }
-      return true;
-    }
-
-    function chadd(r, mind) {
-      mind = mind == undefined ? 10 : mind;
-      for (var k = 0; k < reg.length; k++) {
-        if (Math.abs(reg[k].x - r.x) < mind) {
-          return false;
-        }
-      }
-      console.log("+");
-      reg.push(r);
-      return true;
-    }
-
-    var reg = [];
-    var samp = 0.03;
-    var ns = function(x, y) {
-      return Math.max(Noise.noise(x * samp) - 0.55, 0) * 2;
-    };
-    var nns = function(x) {
-      return 1 - Noise.noise(x * samp);
-    };
-    var nnns = function(x, y) {
-      return Math.max(Noise.noise(x * samp * 2, 2) - 0.55, 0) * 2;
-    };
-    var yr = function(x) {
-      return Noise.noise(x * 0.01, Math.PI);
-    };
-
-    var xstep = 5;
-    var mwid = 200;
-    for (var i = xmin; i < xmax; i += xstep) {
-      var i1 = Math.floor(i / xstep);
-      MEM.planmtx[i1] = MEM.planmtx[i1] || 0;
-    }
-
-    for (var i = xmin; i < xmax; i += xstep) {
-      for (var j = 0; j < yr(i) * 480; j += 30) {
-        if (locmax(i, j, ns, 2)) {
-          var xof = i + 2 * (Math.random() - 0.5) * 500;
-          var yof = j + 300;
-          var r = { tag: "mount", x: xof, y: yof, h: ns(i, j) };
-          var res = chadd(r);
-          if (res) {
-            for (
-              var k = Math.floor((xof - mwid) / xstep);
-              k < (xof + mwid) / xstep;
-              k++
-            ) {
-              MEM.planmtx[k] += 1;
-            }
-          }
-        }
-      }
-      if (Math.abs(i) % 1000 < Math.max(1, xstep - 1)) {
-        var r = {
-          tag: "distmount",
-          x: i,
-          y: 280 - Math.random() * 50,
-          h: ns(i, j),
-        };
-        chadd(r);
-      }
-    }
-    console.log([xmin, xmax]);
-    for (var i = xmin; i < xmax; i += xstep) {
-      if (MEM.planmtx[Math.floor(i / xstep)] == 0) {
-        //var r = {tag:"redcirc",x:i,y:700}
-        //console.log(i)
-        if (Math.random() < 0.01) {
-          for (var j = 0; j < 4 * Math.random(); j++) {
-            var r = {
-              tag: "flatmount",
-              x: i + 2 * (Math.random() - 0.5) * 700,
-              y: 700 - j * 50,
-              h: ns(i, j),
-            };
-            chadd(r);
-          }
-        }
-      } else {
-        // var r = {tag:"greencirc",x:i,y:700}
-        // chadd(r)
-      }
-    }
-
-    for (var i = xmin; i < xmax; i += xstep) {
-      if (Math.random() < 0.2) {
-        var r = { tag: "boat", x: i, y: 300 + Math.random() * 390 };
-        chadd(r, 400);
-      }
-    }
-
-    return reg;
-  }
-
-  MEM = {
-    canv: "",
-    chunks: [],
-    xmin: 0,
-    xmax: 0,
-    cwid: 512,
-    cursx: 0,
-    lasttick: 0,
-    windx: 3000,
-    windy: 800,
-    planmtx: [],
-  };
-
-  function dummyloader(xmin, xmax) {
-    for (var i = xmin; i < xmax; i += 200) {
-      //MEM.chunks.push({tag:"?",x:i,y:100,canv:Tree.tree08(i,500,i)})
-      //MEM.chunks.push({tag:"?",x:i,y:100,canv:Man.man(i,500)})
-      //MEM.chunks.push({tag:"?",x:i,y:100,canv:Arch.arch01(i,500)})
-      //MEM.chunks.push({tag:"?",x:i,y:100,canv:Arch.boat01(i,500)})
-      //MEM.chunks.push({tag:"?",x:i,y:100,canv:Arch.transmissionTower01(i,500)})
-      MEM.chunks.push({
-        tag: "?",
-        x: i,
-        y: 100,
-        canv: Arch.arch02(i, 500, 0, { sto: 1, rot: Math.random() }),
-      });
+  silent ? run() : setTimeout(run, 20);
+}
+
+function frame() {
+  const W = viewW();
+  $("svg").setAttribute("viewBox", `${x0} 0 ${W} ${VIEW_H}`);
+  MEM.cursx = x0;
+  const s = $("seal");
+  if (s) s.innerHTML = tint(sealSVG());
+}
+
+function pan(dx) {
+  x0 += dx;
+  const W = viewW();
+  if (x0 < painted[0] || x0 + W > painted[1]) paint(); else frame();
+}
+
+// drift: 37.5px a second on animation frames. Two view-widths before the
+// painted edge, paint 3 more ahead while the browser is idle, so drift
+// never runs out and never shows the veil.
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let driftOn = false, driftLast = 0, prefetching = false;
+const idle = window.requestIdleCallback || ((f) => setTimeout(f, 50));
+function driftStep(t) {
+  if (!driftOn) return;
+  // wait for boot to load the drawing code and paint once
+  if (typeof MEM == "undefined" || !MEM.canv) { requestAnimationFrame(driftStep); return; }
+  const dt = driftLast ? Math.min(t - driftLast, 100) : 0;
+  driftLast = t;
+  x0 += 0.0375 * dt;
+  const W = viewW();
+  if (x0 + W > painted[1]) paint(3, true);
+  else {
+    frame();
+    if (!prefetching && x0 + W * 3 > painted[1]) {
+      prefetching = true;
+      idle(() => { if (driftOn) paint(3, true); prefetching = false; });
     }
   }
+  requestAnimationFrame(driftStep);
+}
+function setDrift(on) {
+  driftOn = on; driftLast = 0;
+  if (on) requestAnimationFrame(driftStep);
+}
+$("driftNote").hidden = !reduceMotion.matches;
 
-  function chunkloader(xmin, xmax) {
-    var add = function(nch) {
-      if (nch.canv.includes("NaN")) {
-        console.log("gotcha:");
-        console.log(nch.tag);
-        nch.canv = nch.canv.replace(/NaN/g, -1000);
-      }
-      if (MEM.chunks.length == 0) {
-        MEM.chunks.push(nch);
-        return;
-      } else {
-        if (nch.y <= MEM.chunks[0].y) {
-          MEM.chunks.unshift(nch);
-          return;
-        } else if (nch.y >= MEM.chunks[MEM.chunks.length - 1].y) {
-          MEM.chunks.push(nch);
-          return;
-        } else {
-          for (var j = 0; j < MEM.chunks.length - 1; j++) {
-            if (MEM.chunks[j].y <= nch.y && nch.y <= MEM.chunks[j + 1].y) {
-              MEM.chunks.splice(j + 1, 0, nch);
-              return;
-            }
-          }
-        }
-      }
-      console.log("EH?WTF!");
-      console.log(MEM.chunks);
-      console.log(nch);
-    };
+$("newBtn").onclick = () => newScene(String(Date.now()));
+$("pngBtn").onclick = () => exportImage("png");
+swatches("bgSwatches", BGS, () => bgPick, (o) => (bgPick = o));
+swatches("inkSwatches", INKS, () => inkPick, (o) => (inkPick = o));
+$("loopBtn").onclick = exportLoop;
+$("goBtn").onclick = () => newScene(curSeed); // same seed, from the beginning
+$("leftBtn").onclick = () => pan(-viewW() / 2);
+$("rightBtn").onclick = () => pan(viewW() / 2);
+$("drift").onchange = (e) => setDrift(e.target.checked);
+// drift by default, unless the system asks for reduced motion
+$("drift").checked = !reduceMotion.matches;
+setDrift($("drift").checked);
+addEventListener("resize", () => pan(0)); // repaints only if the view outgrew the painted range
 
-    while (xmax > MEM.xmax - MEM.cwid || xmin < MEM.xmin + MEM.cwid) {
-      console.log("generating new chunk...");
-
-      var plan;
-      if (xmax > MEM.xmax - MEM.cwid) {
-        plan = mountplanner(MEM.xmax, MEM.xmax + MEM.cwid);
-        MEM.xmax = MEM.xmax + MEM.cwid;
-      } else {
-        plan = mountplanner(MEM.xmin - MEM.cwid, MEM.xmin);
-        MEM.xmin = MEM.xmin - MEM.cwid;
-      }
-
-      for (var i = 0; i < plan.length; i++) {
-        if (plan[i].tag == "mount") {
-          add({
-            tag: plan[i].tag,
-            x: plan[i].x,
-            y: plan[i].y,
-            canv: Mount.mountain(plan[i].x, plan[i].y, i * 2 * Math.random()),
-            //{col:function(x){return "rgba(100,100,100,"+(0.5*Math.random()*plan[i].y/MEM.windy)+")"}}),
-          });
-          add({
-            tag: plan[i].tag,
-            x: plan[i].x,
-            y: plan[i].y - 10000,
-            canv: water(plan[i].x, plan[i].y, i * 2),
-          });
-        } else if (plan[i].tag == "flatmount") {
-          add({
-            tag: plan[i].tag,
-            x: plan[i].x,
-            y: plan[i].y,
-            canv: Mount.flatMount(
-              plan[i].x,
-              plan[i].y,
-              2 * Math.random() * Math.PI,
-              {
-                wid: 600 + Math.random() * 400,
-                hei: 100,
-                cho: 0.5 + Math.random() * 0.2,
-              },
-            ),
-          });
-        } else if (plan[i].tag == "distmount") {
-          add({
-            tag: plan[i].tag,
-            x: plan[i].x,
-            y: plan[i].y,
-            canv: Mount.distMount(plan[i].x, plan[i].y, Math.random() * 100, {
-              hei: 150,
-              len: randChoice([500, 1000, 1500]),
-            }),
-          });
-        } else if (plan[i].tag == "boat") {
-          add({
-            tag: plan[i].tag,
-            x: plan[i].x,
-            y: plan[i].y,
-            canv: Arch.boat01(plan[i].x, plan[i].y, Math.random(), {
-              sca: plan[i].y / 800,
-              fli: randChoice([true, false]),
-            }),
-          });
-        } else if (plan[i].tag == "redcirc") {
-          add({
-            tag: plan[i].tag,
-            x: plan[i].x,
-            y: plan[i].y,
-            canv:
-              "<circle cx='" +
-              plan[i].x +
-              "' cy='" +
-              plan[i].y +
-              "' r='20' stroke='black' fill='red' />",
-          });
-        } else if (plan[i].tag == "greencirc") {
-          add({
-            tag: plan[i].tag,
-            x: plan[i].x,
-            y: plan[i].y,
-            canv:
-              "<circle cx='" +
-              plan[i].x +
-              "' cy='" +
-              plan[i].y +
-              "' r='20' stroke='black' fill='green' />",
-          });
-        }
-        // add ({
-        //   x: plan[i].x,
-        //   y: plan[i].y,
-        //   canv:"<circle cx='"+plan[i].x+"' cy='"+plan[i].y+"' r='20' stroke='black' fill='red' />"
-        // })
+// ---- the reference -----------------------------------------------------------
+function thumbs() {
+  const root = $("hosts");
+  const jobs = [];
+  for (const h of HOSTS) {
+    const card = document.createElement("section");
+    card.className = "host";
+    card.innerHTML = `<h3>${h.title}</h3>`;
+    for (const [zone, rows] of h.zones) {
+      if (zone) card.insertAdjacentHTML("beforeend", `<div class="zone">${zone}</div>`);
+      for (const [name, id, chance, note, expr, isNew] of rows) {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML =
+          `<div class="thumb" aria-hidden="true"></div>` +
+          `<div><div class="name">${name}${isNew ? '<span class="new">NEW</span>' : ""}</div>` +
+          `</div>` +
+          `<span class="chip">${chance}</span>`;
+        card.appendChild(row);
+        if (expr) jobs.push([row.querySelector(".thumb"), expr, name]);
       }
     }
+    root.appendChild(card);
   }
-
-  function chunkrender(xmin, xmax) {
-    MEM.canv = "";
-
-    for (var i = 0; i < MEM.chunks.length; i++) {
-      if (
-        xmin - MEM.cwid < MEM.chunks[i].x &&
-        MEM.chunks[i].x < xmax + MEM.cwid
-      ) {
-        MEM.canv += MEM.chunks[i].canv;
-      }
-    }
-  }
-
-  document.addEventListener("mousemove", onMouseUpdate, false);
-  document.addEventListener("mouseenter", onMouseUpdate, false);
-  mouseX = 0;
-  mouseY = 0;
-  function onMouseUpdate(e) {
-    mouseX = e.pageX;
-    mouseY = e.pageY;
-  }
-
-  function calcViewBox() {
-    var zoom = 1.142;
-    return "" + MEM.cursx + " 0 " + MEM.windx / zoom + " " + MEM.windy / zoom;
-  }
-
-  function viewupdate() {
+  // draw thumbnails one at a time so the page stays responsive
+  const next = () => {
+    const job = jobs.shift();
+    if (!job) return;
+    const [box, expr, name] = job;
+    const saved = Prng.s; // thumbnails borrow the PRNG; give the scene its state back
     try {
-      document.getElementById("SVG").setAttribute("viewBox", calcViewBox());
+      quiet(() => Math.seed("thumb-" + name));
+      const svg = quiet(() => (0, eval)(expr));
+      box.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg"><g>${svg}</g></svg>`;
+      const b = box.querySelector("g").getBBox();
+      const pad = 4;
+      box.querySelector("svg").setAttribute("viewBox", `${b.x - pad} ${b.y - pad} ${b.width + pad * 2} ${b.height + pad * 2}`);
     } catch (e) {
-      console.log("not possible");
+      box.textContent = "—";
+      console.warn(name, e);
     }
-    //setTimeout(viewupdate,100)
-  }
+    Prng.s = saved;
+    setTimeout(next, 0);
+  };
+  next();
+}
 
-  function needupdate() {
-    return true;
-    if (MEM.xmin < MEM.cursx && MEM.cursx < MEM.xmax - MEM.windx) {
-      return false;
-    }
-    return true;
-  }
-
-  function update() {
-    //console.log("update!")
-
-    self.chunkloader(MEM.cursx, MEM.cursx + MEM.windx);
-    self.chunkrender(MEM.cursx, MEM.cursx + MEM.windx);
-
-    document.getElementById("BG").innerHTML =
-      "<svg id='SVG' xmlns='http://www.w3.org/2000/svg' width='" +
-      MEM.windx +
-      "' height='" +
-      MEM.windy +
-      "' style='mix-blend-mode:multiply;'" +
-      "viewBox = '" +
-      calcViewBox() +
-      "'" +
-      "><g id='G' transform='translate(" +
-      0 +
-      ",0)'>" +
-      MEM.canv +
-      //+ "<circle cx='0' cy='0' r='50' stroke='black' fill='red' />"
-      "</g></svg>";
-
-    //setTimeout(update,1000);
-  }
+boot();
 </script>
-
-<script id="downloader">
-  function download(filename, text) {
-    var element = document.createElement("a");
-    element.setAttribute(
-      "href",
-      "data:text/plain;charset=utf-8," + encodeURIComponent(text),
-    );
-    element.setAttribute("download", filename);
-    element.style.display = "none";
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
-  }
-</script>
-
-<script id="UI">
-  function xcroll(v) {
-    MEM.cursx += v;
-    if (needupdate()) {
-      update();
-    } else {
-      viewupdate();
-    }
-  }
-  function autoxcroll(v) {
-    if (document.getElementById("AUTO_SCROLL").checked) {
-      xcroll(v);
-      setTimeout(function() {
-        autoxcroll(v);
-      }, 2000);
-    }
-  }
-  function rstyle(id, b) {
-    var a = b ? 0.1 : 0.0;
-    document
-      .getElementById(id)
-      .setAttribute(
-        "style",
-        "\
-    width: 32px; \
-    text-align: center;\
-    top: 0px;\
-    color:rgba(0,0,0,0.4);\
-    display:table;\
-    cursor: pointer;\
-    border: 1px solid rgba(0,0,0,0.4);\
-    background-color:rgba(0,0,0," +
-          a +
-          ");\
-  " +
-          "height:" +
-          MEM.windy +
-          "px"
-      );
-    document.getElementById(id + ".t").setAttribute(
-      "style",
-      "vertical-align:middle; display:table-cell"
-      //"position:absolute; top:"+(MEM.windy/2-20)+"px; left:"+(MEM.windx+20)+"px;"
-    );
-  }
-  function toggleVisible(id) {
-    var v = document.getElementById(id).style.display == "none";
-    document.getElementById(id).style.display = v ? "block" : "none";
-  }
-  function toggleText(id, a, b) {
-    var v = document.getElementById(id).innerHTML;
-    document.getElementById(id).innerHTML = v == "" || v == b ? a : b;
-  }
-  var lastScrollX = 0;
-  var pFrame = 0;
-  function present() {
-    var currScrollX = window.scrollX;
-    var step = 1;
-    document.body.scrollTo(Math.max(0, pFrame - 10), window.scrollY);
-
-    pFrame += step;
-
-    //console.log([lastScrollX,currScrollX]);
-
-    if (pFrame < 20 || Math.abs(lastScrollX - currScrollX) < step * 2) {
-      lastScrollX = currScrollX;
-      setTimeout(present, 1);
-    }
-  }
-  function reloadWSeed(s) {
-    var u = window.location.href.split("?")[0];
-    window.location.href = u + "?seed=" + s;
-    //window.location.reload(true)
-  }
-  var btnHoverCol = "rgba(0,0,0,0.1)";
-</script>
-
-<body style="margin:0">
-  <div
-    id="SETTING"
-    style="
-    position:fixed; 
-    z-index:1000; 
-    left: 40; 
-    top: 3;
-    "
-  >
-    <div
-      id="SET_BTN"
-      style="
-      width:32;
-      height:32;
-      color:rgba(0,0,0,0.4);
-      border: 1px solid rgba(0,0,0,0.4);
-      text-align: center;
-      display: table;
-      cursor: pointer;
-      "
-      onmouseover="document.getElementById('SET_BTN').style.backgroundColor=btnHoverCol"
-      onmouseout="document.getElementById('SET_BTN').style.backgroundColor='rgba(0,0,0,0)'"
-      onclick="toggleVisible('MENU');toggleText('SET_BTN.t','&#x2630;','&#x2715;')"
-      title="Settings"
-    >
-      <div style="display:table-cell; vertical-align: middle;">
-        <font id="SET_BTN.t" size="4px"> &#x2630; </font>
-      </div>
-      <script>
-        window.addEventListener("scroll", function(e) {
-          document.getElementById("SETTING").style.left = Math.max(
-            4,
-            40 - window.scrollX
-          );
-        });
-      </script>
-    </div>
-    <div style="height:4px"></div>
-    <div
-      id="MENU"
-      style="
-      display:none;
-      background-color: rgba(0,0,0,0.1);
-      border: 1px solid rgba(0,0,0,0.4);
-      "
-    >
-      <table>
-        <tr>
-          <td><pre>SEED</pre></td>
-        </tr>
-        <tr>
-          <td>
-            <input title="random seed" id="INP_SEED" />
-            <button
-              onclick="reloadWSeed(document.getElementById('INP_SEED').value)"
-            >
-              Generate
-            </button>
-          </td>
-        </tr>
-        <tr>
-          <td><pre>VIEW</pre></td>
-        </tr>
-        <tr>
-          <td>
-            <button
-              title="view left"
-              onclick="xcroll(-parseFloat(document.getElementById('INC_STEP').value))"
-            >
-              <
-            </button>
-            <input
-              title="increment step"
-              id="INC_STEP"
-              type="number"
-              value="200"
-              min="0"
-              max="10000"
-              step="20"
-            />
-            <button
-              title="view right"
-              onclick="xcroll(parseFloat(document.getElementById('INC_STEP').value))"
-            >
-              >
-            </button>
-          </td>
-        </tr>
-
-        <tr>
-          <td>
-            <pre><input id = "AUTO_SCROLL" type="checkbox" 
-            onchange="autoxcroll(parseFloat(document.getElementById('INC_STEP').value))">Auto-scroll</pre>
-          </td>
-
-          <td></td>
-        </tr>
-
-        <tr>
-          <td><pre>SAVE</pre></td>
-        </tr>
-        <tr>
-          <td>
-            <button
-              title="WARNING: This may take a while..."
-              type="button"
-              id="dwn-btn"
-              value="Download as SVG"
-              onclick="download(''+(Math.random())+'.svg', document.getElementById('BG').innerHTML);"
-            >
-              Download as .SVG
-            </button>
-          </td>
-        </tr>
-      </table>
-    </div>
-  </div>
-
-  <div
-    id="SOURCE_BTN"
-    style="
-      position:fixed; 
-      z-index:1000; 
-      left: 77; 
-      top: 3;
-      width:32;
-      height:32;
-      color:rgba(0,0,0,0.4);
-      border: 1px solid rgba(0,0,0,0.4);
-      text-align: center;
-      display: table;
-      cursor: pointer;"
-    onmouseover="document.getElementById('SOURCE_BTN').style.backgroundColor=btnHoverCol"
-    onmouseout="document.getElementById('SOURCE_BTN').style.backgroundColor='rgba(0,0,0,0)'"
-    onclick="window.location='https://github.com/LingDong-/shan-shui-inf';"
-    title="Fork me on Github!"
-  >
-    <div style="display:table-cell; vertical-align: middle;">
-      <font id="SET_BTN.t" size="4px"> &lt;/&gt; </font>
-    </div>
-    <script>
-      window.addEventListener("scroll", function(e) {
-        document.getElementById("SOURCE_BTN").style.left = Math.max(
-          41,
-          77 - window.scrollX
-        );
-      });
-    </script>
-  </div>
-
-  <table style="border-bottom: 1px solid rgba(0,0,0,0.1);">
-    <tr>
-      <td>
-        <div
-          id="L"
-          onmouseover="rstyle('L',true)"
-          onmouseout="rstyle('L',false)"
-          onclick="xcroll(-200)"
-        >
-          <div id="L.t"><font size="6px">&#x3008;</font></div>
-          <script>
-            rstyle("L", false);
-          </script>
-        </div>
-      </td>
-
-      <td>
-        <div id="BG">
-          <script>
-            MEM.lasttick = new Date().getTime();
-            document.getElementById("INP_SEED").value = SEED;
-            document
-              .getElementById("BG")
-              .setAttribute("style", "width:" + MEM.windx + "px");
-            update();
-            document.body.scrollTo(0, 0);
-            console.log(["SCROLLX", window.scrollX]);
-            present();
-            //draw();
-          </script>
-        </div>
-      </td>
-
-      <td>
-        <div
-          id="R"
-          onmouseover="rstyle('R',true)"
-          onmouseout="rstyle('R',false)"
-          onclick="xcroll(200)"
-        >
-          <div id="R.t"><font size="6px">&#x3009;</font></div>
-          <script>
-            rstyle("R", false);
-          </script>
-        </div>
-      </td>
-    </tr>
-  </table>
 </body>
-
-<canvas id="bgcanv" width="512" height="512" hidden> </canvas>
-<script>
-  var canvas = document.getElementById("bgcanv");
-  var ctx = canvas.getContext("2d");
-  var reso = 512;
-
-  for (var i = 0; i < reso / 2 + 1; i++) {
-    for (var j = 0; j < reso / 2 + 1; j++) {
-      var c = 245 + Noise.noise(i * 0.1, j * 0.1) * 10;
-      c -= Math.random() * 20;
-
-      var r = c.toFixed(0);
-      var g = (c * 0.95).toFixed(0);
-      var b = (c * 0.85).toFixed(0);
-      ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
-      ctx.fillRect(i, j, 1, 1);
-      ctx.fillRect(reso - i, j, 1, 1);
-      ctx.fillRect(i, reso - j, 1, 1);
-      ctx.fillRect(reso - i, reso - j, 1, 1);
-    }
-  }
-  var img = canvas.toDataURL("image/png");
-  document.getElementById("BG").style.backgroundImage = "url(" + img + ")";
-  document.getElementsByTagName("body")[0].style.backgroundImage =
-    "url(" + img + ")";
-</script>
+</html>

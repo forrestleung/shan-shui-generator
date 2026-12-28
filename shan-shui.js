@@ -6455,6 +6455,9 @@
     MEM.canv = "";
 
     for (var i = 0; i < MEM.chunks.length; i++) {
+      if (MEM.hide && MEM.hide[MEM.chunks[i].tag]) {
+        continue; // switched off on the page: still planned, so nothing else moves
+      }
       if (
         xmin - MEM.cwid < MEM.chunks[i].x &&
         MEM.chunks[i].x < xmax + MEM.cwid

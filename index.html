@@ -8,44 +8,41 @@
   :root { --ink: #2f2c28; --muted: #645c50; --line: #0000001a; --card: #f7f1e5; --chip: #e9dfcc; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.45 -apple-system, system-ui, sans-serif; color: var(--ink); background: #efe6d4; }
-  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px; }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 24px; }
   h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
   h2 { font-size: 16px; font-weight: 600; margin: 40px 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 16px; max-width: 760px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
   .sub a { color: inherit; }
-  .readme { margin-bottom: 20px; }
-  .readme .fork { color: var(--muted); font-weight: 400; }
-  .vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .howto { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; max-width: 760px;
-    font-size: 13px; }
-  .howto dt { font-weight: 600; }
-  .howto dd { margin: 0; color: var(--muted); }
-  .howto b { color: var(--ink); font-weight: 600; }
   code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip); border-radius: 4px;
     padding: 1px 5px; color: var(--ink); }
 
-  /* controls: one row of four groups, evenly spaced */
-  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 24px; align-items: center;
-    margin-bottom: 10px; }
-  .group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .glabel { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  /* the preview with its settings beside it; below it on narrow screens */
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin-bottom: 16px; }
+  .top h1, .top .sub { margin: 0; }
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 20px; align-items: start; }
+  .side { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0 16px; }
+  .group { padding: 14px 0; display: grid; gap: 10px; }
+  .group + .group { border-top: 1px solid var(--line); }
+  .group h2 { font-size: 13px; margin: 0; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 24px; }
+  .side button, .side select { background: #fffaf0; }
   button, select, input { font: inherit; color: var(--ink); background: var(--card); border: 1px solid #0003;
     border-radius: 6px; padding: 5px 10px; }
   button { cursor: pointer; }
   button:hover { background: #fff8ea; }
   button:disabled { opacity: .55; cursor: progress; }
-  button.primary { background: var(--ink); color: var(--card); border-color: var(--ink); }
-  button.primary:hover:not(:disabled) { background: #4a453e; }
+  button.primary, .side button.primary { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  button.primary:hover:not(:disabled), .side button.primary:hover:not(:disabled) { background: #4a453e; }
   input[type=text] { width: 150px; }
-  .swatches { display: inline-flex; align-items: center; gap: 8px; }
-  .swatches + .swatches { margin-left: 28px; }
+  .swatches { display: inline-flex; align-items: center; gap: 10px; padding: 3px 4px; }
   .sw { position: relative; display: inline-grid; cursor: pointer; }
   .sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
   .sw span { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #0003; }
   .sw input:checked + span { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
   .sw input:focus-visible + span { outline: 2px solid #1f5fbf; outline-offset: 5px; }
   /* Drift: an on/off switch (still a checkbox underneath, role=switch) */
-  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .switch { cursor: pointer; }
   .switch input { appearance: none; -webkit-appearance: none; position: relative; width: 36px; height: 20px;
     margin: 0; padding: 0; border-radius: 999px; border: 1px solid #0003; background: var(--chip); cursor: pointer;
     transition: background .15s; }
@@ -60,20 +57,18 @@
     font-size: 12px; }
   .caption .seed { margin-left: auto; font-variant-numeric: tabular-nums; user-select: all; }
 
-  /* second row: what the chosen view offers */
-  .bar.more { justify-content: flex-start; gap: 10px 22px; }
-  .field { display: inline-flex; align-items: center; gap: 8px; }
-  .field input[type=range] { width: 110px; padding: 0; accent-color: var(--ink); }
-  .field output { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 34px; }
-  .switch:has(:disabled) { opacity: .45; cursor: default; }
+  .slide { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .slide input { grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; accent-color: var(--ink); }
+  .slide output { font-variant-numeric: tabular-nums; color: var(--muted); }
   .tabs { display: inline-flex; border: 1px solid #0003; border-radius: 6px; overflow: hidden; }
-  .tabs label { position: relative; padding: 5px 12px; background: var(--card); cursor: pointer; }
+  .tabs label { position: relative; padding: 7px 14px; background: var(--card); cursor: pointer; }
   .tabs label + label { border-left: 1px solid #0003; }
   .tabs input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
   .tabs label:has(:checked) { background: var(--ink); color: var(--card); }
   .tabs label:has(:focus-visible) { outline: 2px solid #1f5fbf; outline-offset: -4px; }
   body[data-view=background] .land-only, body[data-view=landscape] .bg-only { display: none; }
-  .hint { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0; }
+  [hidden] { display: none !important; }
 
   /* the website background, shown at 1440 x 810 and scaled to fit */
   .stage { position: relative; }
@@ -81,7 +76,7 @@
   .screen iframe { position: absolute; top: 0; left: 0; width: 1440px; height: 810px; border: 0; transform-origin: 0 0; }
 
   /* the landscape panel */
-  .panel { position: relative; width: 100%; height: 420px; border-radius: 6px; overflow: hidden; border: 1px solid #0002;
+  .panel { position: relative; width: 100%; aspect-ratio: 2 / 1; border-radius: 6px; overflow: hidden; border: 1px solid #0002;
     background-color: #f2e8d5; background-size: 512px 512px; }
   .panel svg { display: block; width: 100%; height: 100%; mix-blend-mode: multiply; }
   .stage .veil { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
@@ -115,82 +110,81 @@
     border: 1px solid #a3402f; border-radius: 3px; padding: 0 4px; line-height: 15px; display: inline-block;
     vertical-align: 1px; }
   .legend { color: var(--muted); font-size: 13px; margin: 6px 0 14px; }
+  @media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 600px) {
     .wrap { padding: 16px; }
-    .panel { height: 300px; }
-    .bar { flex-direction: column; align-items: stretch; }
-    .bar.more { flex-direction: row; align-items: center; }
-    .tabs { align-self: flex-start; }
+    .panel { aspect-ratio: 4 / 3; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="readme">
-    <h1>Shan Shui Website Background Generator</h1>
-    <p class="sub">Procedurally generated infinite <a href="https://en.wikipedia.org/wiki/Shan_shui">shan shui</a>
-      painting, a Chinese style of art dating back to the 5th-century Liu Song dynasty. The mountains are
-      generated by adding Perlin noise to cosine curves, inked with jittered brush strokes. Foliage and
-      other decorations are added by probability. A drifting sky drawn the same way goes above it, and the
-      two download together as a background for a website.</p>
-    <p class="sub">Forked from <a href="https://github.com/LingDong-/shan-shui-inf">{Shan, Shui}*</a>
-      by Lingdong Huang (MIT) to add new sprites, a sky, and website exports.</p>
+  <header class="top">
+    <div>
+      <h1>Shan Shui Website Background Generator</h1>
+      <p class="sub">Forked from <a href="https://github.com/LingDong-/shan-shui-inf">{Shan, Shui}*</a> by Lingdong Huang (MIT) to add
+        new custom sprites, sky, and export controls to my <a href="https://forrestleung.com/">personal website</a>.</p>
+    </div>
+    <div class="tabs" role="radiogroup" aria-label="What to make">
+      <label><input type="radio" name="view" value="landscape"> Landscape strip</label>
+      <label><input type="radio" name="view" value="background"> Website background</label>
+    </div>
   </header>
 
-  <div class="bar">
-    <div class="tabs" role="radiogroup" aria-label="What to make">
-      <label><input type="radio" name="view" value="background"> Website background</label>
-      <label><input type="radio" name="view" value="landscape"> Landscape strip</label>
+  <div class="work">
+    <div>
+      <div class="stage">
+        <div class="screen bg-only" id="screen"><iframe id="site" title="Preview of the website background" tabindex="-1"></iframe></div>
+        <div class="panel land-only" id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Ink landscape"></svg></div>
+        <div class="veil" id="veil">Painting…</div>
+      </div>
+      <div class="caption">
+        <span class="status" id="status" role="status" aria-live="polite"></span>
+        <span class="seed">Seed <span id="seed"></span></span>
+      </div>
     </div>
-    <div class="group" role="group" aria-labelledby="gScene">
-      <span class="glabel" id="gScene">Scene</span>
-      <button id="newBtn">New scene</button>
-      <button id="goBtn" title="Start this seed again from the beginning">Restart</button>
-    </div>
-    <div class="group" role="group" aria-labelledby="gView">
-      <span class="glabel" id="gView">View</span>
-      <button id="leftBtn" class="land-only" aria-label="Pan left">←</button>
-      <button id="rightBtn" class="land-only" aria-label="Pan right">→</button>
-      <label class="switch"><input id="drift" type="checkbox" role="switch" checked> Drift</label>
-      <span class="drift-note" id="driftNote" hidden>(reduced motion is on)</span>
-    </div>
-    <div class="group" role="group" aria-labelledby="gColors">
-      <span class="glabel" id="gColors">Colors</span>
-      <span class="swatches" role="radiogroup" aria-label="Background" id="bgSwatches"></span>
-      <span class="swatches" role="radiogroup" aria-label="Lines" id="inkSwatches"></span>
-    </div>
-    <div class="group" role="group" aria-labelledby="gDownload">
-      <span class="glabel" id="gDownload">Download</span>
-      <button id="siteBtn" class="primary bg-only" title="One file with the pictures and code inside, to paste into a website">Website code</button>
-      <button id="stillBtn" class="primary bg-only" title="A still picture, 2560 x 1440">PNG</button>
-      <button id="pngBtn" class="primary land-only">PNG</button>
-      <button id="loopBtn" class="primary land-only" title="A strip whose ends join, for a scrolling background">Seamless loop</button>
+
+    <div class="side">
+      <section class="group" aria-label="Scene">
+        <div class="pair">
+          <button id="newBtn">New scene</button>
+          <button id="goBtn" title="Start this seed again from the beginning">Restart</button>
+        </div>
+        <label class="line switch">Drift <input id="drift" type="checkbox" role="switch" checked></label>
+        <span class="drift-note" id="driftNote" hidden>Reduced motion is on</span>
+        <div class="line land-only">Pan <span><button id="leftBtn" aria-label="Pan left">←</button> <button id="rightBtn" aria-label="Pan right">→</button></span></div>
+        <label class="line switch land-only">Moon and birds <input id="moonbirds" type="checkbox" role="switch" checked></label>
+        <label class="line switch bg-only">Sample text <input id="sample" type="checkbox" role="switch" checked></label>
+      </section>
+      <section class="group bg-only" aria-label="Sky and landscape">
+        <label class="line">Sky <select id="weather">
+          <option value="clear">Clear</option><option value="fair">Fair</option><option value="overcast">Overcast</option>
+          <option value="rain">Rain</option><option value="snow">Snow</option><option value="night">Night</option>
+          <option value="live">Live weather</option><option value="none">No sky</option></select></label>
+        <p class="hint" id="liveNote" hidden>Every visitor's browser will contact GeoJS (for a rough location from their IP address)
+          and Open-Meteo (for the weather there). Open-Meteo is free for non-commercial use and asks for credit.</p>
+        <label class="slide">Height <output id="landHOut"></output><input id="landH" type="range" min="20" max="60" value="50"></label>
+      </section>
+      <section class="group" aria-labelledby="gColors">
+        <h2 id="gColors">Colors</h2>
+        <div class="line">Paper <span class="swatches" role="radiogroup" aria-label="Background" id="bgSwatches"></span></div>
+        <div class="line">Ink <span class="swatches" role="radiogroup" aria-label="Lines" id="inkSwatches"></span></div>
+        <label class="slide bg-only">Strength <output id="strengthOut"></output><input id="strength" type="range" min="20" max="100" step="5" value="70"></label>
+      </section>
+      <section class="group" aria-label="Download">
+        <button id="siteBtn" class="primary bg-only" title="One file with the pictures and code inside, to paste into a website">Download website code</button>
+        <button id="stillBtn" class="bg-only" title="A still picture, 2560 x 1440">Download PNG</button>
+        <button id="loopBtn" class="primary land-only" title="A strip whose ends join, for a scrolling background">Download seamless loop</button>
+        <button id="pngBtn" class="land-only">Download PNG</button>
+      </section>
     </div>
   </div>
-  <div class="bar more">
-    <label class="field bg-only"><span class="glabel">Sky</span> <select id="weather">
-      <option value="clear">Clear</option><option value="fair">Fair</option><option value="overcast">Overcast</option>
-      <option value="rain">Rain</option><option value="snow">Snow</option><option value="night">Night</option>
-      <option value="live">Live weather</option><option value="none">No sky</option></select></label>
-    <label class="switch bg-only"><input type="checkbox" role="switch" data-sky="planes" checked> Planes</label>
-    <label class="switch bg-only"><input type="checkbox" role="switch" data-sky="geese" checked> Geese</label>
-    <label class="switch bg-only"><input type="checkbox" role="switch" data-sky="balloons" checked> Balloons</label>
-    <label class="switch land-only"><input id="moonbirds" type="checkbox" role="switch" checked> Moon and birds</label>
-    <label class="switch"><input id="mist" type="checkbox" role="switch" checked> Mist</label>
-    <label class="field bg-only"><span class="glabel">Height</span> <input id="landH" type="range" min="20" max="60" value="34"><output id="landHOut"></output></label>
-    <label class="field bg-only"><span class="glabel">Strength</span> <input id="strength" type="range" min="20" max="100" step="5" value="70"><output id="strengthOut"></output></label>
-    <label class="switch bg-only"><input id="sample" type="checkbox" role="switch"> Sample text</label>
-  </div>
-  <p class="hint bg-only" id="liveNote" hidden>Live weather makes every visitor's browser contact GeoJS (for a rough location from their
-    IP address) and Open-Meteo (for the weather there). Open-Meteo is free for non-commercial use and asks for credit.</p>
-  <div class="stage">
-  <div class="screen bg-only" id="screen"><iframe id="site" title="Preview of the website background" tabindex="-1"></iframe></div>
-  <div class="panel land-only" id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Ink landscape"></svg></div>
-    <div class="veil" id="veil">Painting…</div></div>
-  <div class="caption">
-    <span class="status" id="status" role="status" aria-live="polite"></span>
-    <span class="seed">Seed <span id="seed"></span></span>
-  </div>
+
+  <h2>About</h2>
+  <p class="sub"><a href="https://en.wikipedia.org/wiki/Shan_shui">Shan shui</a> is a Chinese style of painting dating back to
+    the 5th-century Liu Song dynasty. The mountains here are generated by adding Perlin noise to cosine curves, inked with
+    jittered brush strokes.<br>
+    The sky, foliage, and other decorations are added by probability.</p>
 
   <h2>Sprites</h2>
   <p class="legend"><span class="new">NEW</span> marks sprites added in this fork.</p>
@@ -291,7 +285,8 @@ const HOSTS = [
 // ---- page state (the generator itself is shan-shui.js) ----------------------
 const $ = (id) => document.getElementById(id);
 const quiet = (fn) => { const l = console.log; console.log = () => {}; try { return fn(); } finally { console.log = l; } };
-const VIEW_H = 700; // the original page showed y 0..700 (800 / its 1.142 zoom)
+const VIEW_H = 700; // the bottom of the frame. The original page showed y 0..700 (800 / its 1.142 zoom)
+const VIEW_TOP = -160, VIEW_TALL = VIEW_H - VIEW_TOP; // about 1 scene in 5 has a summit above 0, so the frame starts higher
 let x0 = 0;
 
 function boot() {
@@ -323,7 +318,7 @@ function paper() {
 // ---- the panel ---------------------------------------------------------------
 function viewW() {
   const p = $("panel");
-  return VIEW_H * (p.clientWidth / p.clientHeight);
+  return VIEW_TALL * (p.clientWidth / p.clientHeight);
 }
 
 let curSeed = "";
@@ -360,7 +355,7 @@ function freshMem() {
 // kinds of thing switched off: chunkrender and the loop leave them out
 function hidden() {
   const moon = view == "landscape" ? !$("moonbirds").checked : $("weather").value != "none"; // the sky has its own
-  return { moon, birds: moon, mist: !$("mist").checked };
+  return { moon, birds: moon };
 }
 function refresh() { view == "landscape" ? paint() : buildBackground(); }
 
@@ -479,7 +474,7 @@ function download(blob, name) {
   done(`Downloaded ${name} (${(blob.size / 1024).toFixed(0)} KB)`);
 }
 
-// ---- export: a fixed EXPORT_W x 700 strip from the left edge of the view,
+// ---- export: a fixed EXPORT_W x VIEW_TALL strip from the left edge of the view,
 // drawn the same way as the panel (ink multiplied onto the paper)
 const EXPORT_W = 3000;
 function exportImage(type) {
@@ -492,14 +487,14 @@ function exportImage(type) {
     const keep = [MEM.windx, MEM.cursx];
     MEM.windx = EXPORT_W * 1.142;
     MEM.cursx = x0;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${EXPORT_W}" height="${VIEW_H}" viewBox="${x0} 0 ${EXPORT_W} ${VIEW_H}">` +
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${EXPORT_W}" height="${VIEW_TALL}" viewBox="${x0} ${VIEW_TOP} ${EXPORT_W} ${VIEW_TALL}">` +
       tint(MEM.canv) + tint(sealSVG()) + "</svg>";
     [MEM.windx, MEM.cursx] = keep;
     const img = new Image();
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     img.onload = () => {
       const c = document.createElement("canvas");
-      c.width = EXPORT_W; c.height = VIEW_H;
+      c.width = EXPORT_W; c.height = VIEW_TALL;
       const g = c.getContext("2d");
       drawThemed(c, img);
       URL.revokeObjectURL(url);
@@ -601,7 +596,7 @@ function settleLoop(xs, last) {
   return [w, bot - w / LOOP_RATIO];
 }
 function exportLoop() {
-  busy("Building seamless loop (a few seconds)…");
+  busy("Building seamless loop…");
   setTimeout(async () => {
     quiet(() => chunkloader(x0 - 3000, x0 + viewW() + 3000));
     const [xs, last] = visibleAnchors(), [w, top] = settleLoop(xs, last);
@@ -614,9 +609,8 @@ function exportLoop() {
 
 // ---- website background: the loop along the bottom, sky.js along the top, the
 // page's content between them. The preview is the same markup that is exported.
-let view = "background", bgJob = 0, strip = null, land = null, landUrl = "", paperUrl = "";
+let view = "landscape", bgJob = 0, strip = null, land = null, landUrl = "", paperUrl = "";
 const SCREEN = [1440, 810], STILL_ZOOM = 2560 / 1440;
-const SKY_SWITCHES = [...document.querySelectorAll("[data-sky]")];
 const skyWin = () => $("site").contentWindow.shanShuiSky;
 const blobOf = (c, type, q) => new Promise((res) => c.toBlob(res, type, q));
 const loadImg = (url) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
@@ -660,7 +654,6 @@ const flatPaper = () => (theme.texture ? BGS[0].flat : theme.bg);
 function skyOptions() {
   const o = { seed: skySeed(), weather: $("weather").value, ink: theme.ink || "#646464", paper: flatPaper() };
   if (o.weather == "live") { o.live = true; o.weather = "fair"; } else o.live = false;
-  for (const s of SKY_SWITCHES) o[s.dataset.sky] = s.checked;
   return o;
 }
 // seeds can be any text; the sky wants a number
@@ -684,11 +677,11 @@ function backgroundBlock(landSrc, paperSrc) {
 window.shanShuiSky = (${ShanShuiSky})(document.querySelector(".shan-shui-bg .sky"), ${JSON.stringify(skyOptions())});
 </scr` + "ipt>" : "");
 }
-const SAMPLE = `<main id="sample" hidden style="position:relative;max-width:620px;margin:250px auto 0;font:19px/1.55 system-ui,sans-serif;color:#2b2b2b">
+const SAMPLE = `<main id="sample" hidden style="position:relative;max-width:620px;margin:250px auto 0;text-align:center;font:19px/1.55 system-ui,sans-serif;color:#2b2b2b">
 <h1 style="font-size:46px;line-height:1.1;margin:0 0 14px">Your page goes here</h1><p style="margin:0">Use this to check that words stay easy to read over the background. If they don't, lower the strength or the height of the landscape.</p></main>`;
 function buildBackground() {
   const job = ++bgJob;
-  busy("Painting the background (a few seconds)…");
+  busy("Painting the background…");
   setTimeout(async () => {
     const key = curSeed + JSON.stringify(hidden());
     if (!strip || strip.key != key) {
@@ -724,29 +717,23 @@ function syncSite() {
 function syncControls() {
   $("landHOut").textContent = $("landH").value + "%";
   $("strengthOut").textContent = $("strength").value + "%";
-  const w = $("weather").value, dry = ["clear", "fair", "live"].includes(w);
-  for (const s of SKY_SWITCHES) s.disabled = w == "none" || (s.dataset.sky == "balloons" && !dry) || (s.dataset.sky == "geese" && !dry && w != "overcast");
-  $("liveNote").hidden = w != "live";
+  $("liveNote").hidden = $("weather").value != "live";
 }
 // the link remembers these too. Live weather is left out, so that opening a link never sends anything
 function backgroundQuery() {
   if (view == "landscape") return "";
   let q = "&view=background";
-  const w = $("weather").value, no = SKY_SWITCHES.filter((s) => !s.checked).map((s) => s.dataset.sky);
-  if (!$("mist").checked) no.push("mist");
+  const w = $("weather").value;
   if (w != "fair" && w != "live") q += "&sky=" + w;
-  if ($("landH").value != 34) q += "&height=" + $("landH").value;
+  if ($("landH").value != 50) q += "&height=" + $("landH").value;
   if ($("strength").value != 70) q += "&strength=" + $("strength").value;
-  return q + (no.length ? "&no=" + no.join(",") : "");
+  return q;
 }
 function readBackground() {
-  const q = new URLSearchParams(location.search), no = (q.get("no") || "").split(",");
-  view = q.get("view") || (q.get("seed") ? "landscape" : "background"); // links from before this view still show the strip
-  if (view != "landscape") view = "background";
+  const q = new URLSearchParams(location.search);
+  view = q.get("view") == "background" ? "background" : "landscape";
   $("weather").value = q.get("sky") || "fair";
   if (!$("weather").value || $("weather").value == "live") $("weather").value = "fair";
-  for (const s of SKY_SWITCHES) s.checked = !no.includes(s.dataset.sky);
-  $("mist").checked = !no.includes("mist");
   if (q.get("height")) $("landH").value = q.get("height");
   if (q.get("strength")) $("strength").value = q.get("strength");
   showView();
@@ -829,7 +816,7 @@ function paint(ahead = 0, silent = false) {
 
 function frame() {
   const W = viewW();
-  $("svg").setAttribute("viewBox", `${x0} 0 ${W} ${VIEW_H}`);
+  $("svg").setAttribute("viewBox", `${x0} ${VIEW_TOP} ${W} ${VIEW_TALL}`);
   MEM.cursx = x0;
   const s = $("seal");
   if (s) s.innerHTML = tint(sealSVG());
@@ -888,11 +875,10 @@ $("weather").onchange = () => {
   if (!skyWin() || $("weather").value == "none" || was != curSeed + JSON.stringify(hidden())) buildBackground();
   else skyWin().set(skyOptions());
 };
-for (const s of SKY_SWITCHES) s.onchange = () => { skyChanged(); if (skyWin()) skyWin().set(skyOptions()); };
 $("landH").oninput = $("strength").oninput = () => { syncControls(); syncSite(); };
 $("landH").onchange = $("strength").onchange = skyChanged;
 $("sample").onchange = syncSite;
-$("mist").onchange = $("moonbirds").onchange = () => { MEM.hide = hidden(); skyChanged(); refresh(); };
+$("moonbirds").onchange = () => { MEM.hide = hidden(); skyChanged(); refresh(); };
 $("siteBtn").onclick = exportSite;
 $("stillBtn").onclick = exportStill;
 

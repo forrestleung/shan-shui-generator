@@ -29,10 +29,10 @@ python3 -m http.server 8000
 Then go to http://localhost:8000.
 
 - **New scene**/**Restart** to generate a new seed or replay the current one
-- **Website background**/**Landscape strip** switches between the two things you can make
+- **Landscape strip**/**Website background** switches between the two things you can make
 - **Sky** picks the weather, **Height** sets how much of the window the landscape fills, and **Strength** fades it all so that text stays readable
 - **← →** to pan the strip; **Drift** scrolls on its own
-- **PNG** downloads a picture; **Website code** downloads the background; **Seamless loop** downloads the tiling strip, without the moon, birds or mist if you switch them off
+- **PNG** downloads a picture; **Website code** downloads the background; **Seamless loop** downloads the tiling strip, without the moon and birds if you switch them off
 
 ## Using a Website Background
 

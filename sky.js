@@ -350,7 +350,6 @@ function ShanShuiSky(root, options = {}) {
     root.replaceChildren(probe, defs, orb);
     size(); shine();
     chunk = floor(x0 / CHUNK) - 2;
-    root.animate([{ opacity: 0 }, {}], 1200);
     clearInterval(timer); tick();
     if (off) hold(true);
     if (!still) timer = setInterval(() => off || tick(), 400);
@@ -378,7 +377,7 @@ function ShanShuiSky(root, options = {}) {
     find().then(load).then(() => opt.live && start(at));
   }
   function hold(on) {
-    for (const a of root.getAnimations({ subtree: true })) if (a.effect.target != root) { if (on) a.pause(); else if (a.playState == "paused") a.play(); }
+    for (const a of root.getAnimations({ subtree: true })) if (on) a.pause(); else if (a.playState == "paused") a.play();
   }
   function pause(on) {                              // freezes everything where it is; a sky started while paused is frozen too
     if (!on == !off) return;
